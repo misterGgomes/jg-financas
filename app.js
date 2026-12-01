@@ -40,10 +40,26 @@ function vencInfo(x){
   if(d<=5)return {t:"Vence em "+d+(d===1?" dia":" dias"),c:"pend"};
   return null;
 }
+/* salário depois das férias: os dias de descanso já foram pagos antes, então saem deste (conta proporcional, mês de 30 dias) */
+function comFerias(x){
+  var d=Math.min(30,Math.max(0,+x.ferias||0));if(!d)return x;
+  return Object.assign({},x,{valor:Math.round((+x.valor||0)*(30-d)/30*100)/100,cheio:+x.valor||0,ferias:d});
+}
+/* salário do mês k que vem depois de férias lançadas e continua igual ao do mês das férias, sem os dias */
+function faltaFerias(k){
+  var ant=addMes(k,-1),tem=function(m,re){return S.lanc.filter(function(x){return x.mes===m&&x.tipo==="entrada"&&re.test(String(x.nome||""))})};
+  if(!tem(ant,/f[ée]rias/i).length)return null;
+  var agora=tem(k,/^\s*sal[áa]rio(?!-)/i),antes=tem(ant,/^\s*sal[áa]rio(?!-)/i);
+  if(agora.some(function(x){return +x.ferias>0}))return null;
+  return agora.filter(function(x){
+    var a=antes.filter(function(y){return chaveFixa(y)===chaveFixa(x)})[0];
+    return !a||+a.valor===+x.valor;
+  })[0]||null;
+}
 function doMes(k){
   var l=S.lanc.filter(function(x){return x.mes===k});
   var sum=function(a){return a.reduce(function(t,x){return t+(+x.valor||0)},0)};
-  var ent=l.filter(function(x){return x.tipo==="entrada"}),gas=l.filter(function(x){return x.tipo!=="entrada"});
+  var ent=l.filter(function(x){return x.tipo==="entrada"}).map(comFerias),gas=l.filter(function(x){return x.tipo!=="entrada"});
   var plano=gas.filter(function(x){return !x.real}),avulsos=gas.filter(function(x){return x.real});
   var contas=plano.filter(function(x){return !x.teto}),tetos=plano.filter(function(x){return x.teto});
   var plan={},real={},ext=S.ext[k]||[],temExt=ext.length>0;
@@ -184,6 +200,10 @@ function cartaoSaldo(col){
   var h='<section class="panel" data-col="'+col+'"><div class="row"><h2>Saldo no banco</h2>'+
     (s&&!real?'<button class="btn sm w" data-act="saldo">'+(s.informado?'Editar':'Corrigir')+'</button>':'')+'</div>';
   var valor=function(l,v){return '<div class="stat"><span class="lbl">'+esc(l)+'</span><span class="num val">'+brl(v)+'</span></div>'};
+  [k,prox].forEach(function(m){
+    var sal=faltaFerias(m);
+    if(sal)h+='<div class="note w">Há férias em '+esc(soMes(addMes(m,-1)))+'. Informe quantos dias para o salário de '+esc(soMes(m))+' sair com o desconto. <button class="btn sm w" data-act="ed-lanc" data-id="'+esc(sal.id)+'">Informar dias</button></div>';
+  });
   var grande=function(l,v){return '<div><span class="muted small">'+esc(l)+'</span><br><span class="num big2 '+(v<0?'bad':'good')+'">'+brl(v)+'</span></div>'};
   var nota=function(l,v){return '<div class="note">'+esc(l)+': <strong class="num '+(v<0?'bad':'')+'">'+brl(v)+'</strong></div>'};
   /* contas do mês do extrato que continuam sem baixa ainda vão sair desse dinheiro */
@@ -273,6 +293,7 @@ function linhaLanc(x){
   if(x.teto)sub.push("teto");else if(x.fixo)sub.push("todo mês");
   if(conta&&+x.venc)sub.push("vence dia "+(+x.venc));
   if(!g&&+x.venc)sub.push("cai dia "+(+x.venc));
+  if(x.cheio)sub.push(x.ferias+" dias de férias descontados de "+brl(x.cheio));
   if(x.real&&x.dia)sub.push("dia "+x.dia);
   if(x.quem)sub.push(x.quem);
   return '<div class="item">'+(conta?'<button class="chk w '+(x.pago?'on':'')+'" data-act="pago" data-id="'+esc(x.id)+'" aria-label="'+(x.pago?'Marcar como não pago':'Marcar como pago')+': '+esc(x.nome)+'">'+(x.pago?'✓':'')+'</button>':'')+
@@ -477,7 +498,7 @@ function crud(col,titulo,campos,novo,id){
 var F={
   gasto:[{k:"nome",l:"Nome"},{k:"valor",l:"Valor",t:"money"},{k:"categoria",l:"Categoria",t:"select",o:CATS},{k:"venc",l:"Dia do vencimento (se for conta)",t:"n"},{k:"fixo",l:"Repete todo mês",t:"check"},{k:"pago",l:"Já está pago",t:"check"},{k:"teto",l:"É um teto de gasto, não uma conta",t:"check"},{k:"quem",l:"Quem lançou",t:"select",o:pessoas}],
   rapido:[{k:"valor",l:"Valor",t:"money"},{k:"categoria",l:"Categoria",t:"select",o:CATS},{k:"nome",l:"Descrição (opcional)"},{k:"quem",l:"Quem gastou",t:"select",o:pessoas}],
-  entrada:[{k:"nome",l:"Nome"},{k:"valor",l:"Valor",t:"money"},{k:"venc",l:"Dia que cai na conta",t:"n"},{k:"fixo",l:"Repete todo mês",t:"check"}],
+  entrada:[{k:"nome",l:"Nome"},{k:"valor",l:"Valor (no salário, o do mês inteiro)",t:"money"},{k:"ferias",l:"Salário depois de férias: dias de descanso no mês anterior",t:"n"},{k:"venc",l:"Dia que cai na conta",t:"n"},{k:"fixo",l:"Repete todo mês",t:"check"}],
   div:[{k:"credor",l:"Para quem deve"},{k:"total",l:"Saldo total da dívida",t:"money"},{k:"parcela",l:"Parcela por mês",t:"money"},{k:"fim",l:"Mês previsto para quitar",t:"month"},{k:"serasa",l:"Está no Serasa",t:"check"},{k:"obs",l:"Observação"},{k:"quitada",l:"Já quitada",t:"check"}],
   rec:[{k:"nome",l:"De onde vem"},{k:"valor",l:"Valor pedido",t:"money"},{k:"estimado",l:"Estimativa líquida",t:"money"},{k:"status",l:"Situação"},{k:"recebido",l:"Já recebido",t:"check"}],
   apo:[{k:"nota",l:"Descrição"},{k:"valor",l:"Valor",t:"money"},{k:"data",l:"Data",t:"date"}],
