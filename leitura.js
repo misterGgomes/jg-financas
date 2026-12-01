@@ -9,6 +9,16 @@
   function mesAnt(m) { var a = +m.slice(0, 4), n = +m.slice(5) - 1; if (!n) { a--; n = 12; } return a + "-" + String(n).padStart(2, "0"); }
 
   /* ---------- extrato ---------- */
+  /* saldo da conta no fim de cada mês: vale a data mais nova e, no mesmo dia, a linha que vem depois */
+  function anotaSaldo(saldos, d, v) { var m = d.slice(0, 7); if (!saldos[m] || d >= saldos[m].d) saldos[m] = { d: d, v: v }; }
+  function saldoOFX(t) {
+    var out = {}, b = /<LEDGERBAL>([\s\S]*?)(?:<\/LEDGERBAL>|<AVAILBAL>|$)/i.exec(t);
+    if (!b) return out;
+    var v = /<BALAMT>\s*(-?[\d.,]+)/i.exec(b[1]), d = /<DTASOF>\s*(\d{4})(\d{2})(\d{2})/i.exec(b[1]);
+    v = v ? parseFloat(v[1].replace(",", ".")) : NaN;
+    if (d && isFinite(v)) anotaSaldo(out, d[1] + "-" + d[2] + "-" + d[3], v);
+    return out;
+  }
   function parseOFX(t) {
     var out = [], re = /<STMTTRN>([\s\S]*?)(?=<STMTTRN>|<\/BANKTRANLIST>|$)/gi, m;
     var tag = function (b, n) { var r = new RegExp("<" + n + ">([^<\\r\\n]*)", "i").exec(b); return r ? r[1].trim() : ""; };
@@ -21,7 +31,7 @@
     return out;
   }
   function parseCSV(t) {
-    var out = [], cur = null, din = /^-?[\d.]*\d,\d{2}$/;
+    var out = [], cur = null, din = /^-?[\d.]*\d,\d{2}$/, saldos = {};
     var val = function (s) { return Math.abs(numBR(s)); };
     t.split(/\r?\n/).forEach(function (line) {
       var sep = line.indexOf(";") >= 0 ? ";" : "\t";
@@ -36,15 +46,17 @@
       if (!v) return;
       cur = { d: (d[3].length === 2 ? "20" + d[3] : d[3]) + "-" + d[2] + "-" + d[1], t: limpa(c[1]), v: v, e: e, k: c.length >= 6 ? c[2] : "" };
       out.push(cur);
+      if (c.length >= 6 && din.test(c[5])) anotaSaldo(saldos, cur.d, numBR(c[5]));
     });
     out.forEach(function (x) { x.k = x.k || x.t; });
+    out.saldos = saldos;
     return out;
   }
 
   /* Extrato do Bradesco em PDF, já em linhas de texto. A direção sai do saldo, que também confere a leitura. */
   function extratoBradesco(linhas) {
     var fim = /^(.*?)\s*\b(\d{6,8})\s+(-?[\d.]*\d,\d{2})\s+(-?[\d.]*\d,\d{2})$/;
-    var out = [], partes = [], dia = "", saldo = null, falhas = 0, ultimo = null, titular = "";
+    var out = [], partes = [], dia = "", saldo = null, falhas = 0, ultimo = null, titular = "", saldos = {};
     for (var i = 0; i < linhas.length; i++) {
       var bruta = linhas[i], perto = !!(bruta && bruta.perto), ln = limpa(bruta && bruta.t !== undefined ? bruta.t : bruta);
       var quem = /^Nome:\s*(.+)$/i.exec(ln);
@@ -70,10 +82,11 @@
         e = /RECEBID|DEVOLUCAO|TRANSF SALDO|DEP DINHEIRO|EMPRESTIMO|RENTAB|ESTORNO/.test(norm(desc)) ? 1 : 0;
       }
       saldo = s; partes = [];
+      if (dia) anotaSaldo(saldos, dia, s);
       ultimo = null;
       if (dia && v) out.push(ultimo = { d: dia, t: desc, v: v, e: e, k: f[2] });
     }
-    return { itens: out, falhas: falhas, titular: titular };
+    return { itens: out, falhas: falhas, titular: titular, saldos: saldos };
   }
 
   var REGRAS = [
@@ -277,7 +290,7 @@
   }
 
   var api = {
-    limpa: limpa, norm: norm, parseOFX: parseOFX, parseCSV: parseCSV, extratoBradesco: extratoBradesco, classifica: classifica,
+    limpa: limpa, norm: norm, parseOFX: parseOFX, saldoOFX: saldoOFX, parseCSV: parseCSV, extratoBradesco: extratoBradesco, classifica: classifica,
     nomeBonito: nomeBonito, juntar: juntar, sugerirBaixas: sugerirBaixas, detectar: detectar, comprovante: comprovante,
     cupom: cupom, conta: conta, candidatos: candidatos, dataISO: dataISO, valoresDe: valoresDe,
     chaveNome: chaveNome, preparar: preparar, linhasDoPdf: linhasDoPdf

@@ -91,9 +91,9 @@
     var assinatura = String.fromCharCode.apply(null, buf.subarray(0, 5));
     if (assinatura === "%PDF-") return lerPdf(buf);
     if (/\.(ofx|csv|txt)$/.test(nome)) {
-      var t = decodificar(buf), itens = /<STMTTRN>/i.test(t) ? L.parseOFX(t) : L.parseCSV(t);
+      var t = decodificar(buf), ofx = /<STMTTRN>/i.test(t), itens = ofx ? L.parseOFX(t) : L.parseCSV(t);
       if (!itens.length) throw { msg: "Não encontrei lançamentos nesse arquivo. Use o extrato em PDF do Bradesco, OFX ou CSV." };
-      return { texto: "", extrato: { itens: itens, falhas: 0, titular: "" } };
+      return { texto: "", extrato: { itens: itens, falhas: 0, titular: "", saldos: ofx ? L.saldoOFX(t) : itens.saldos } };
     }
     return lerImagem(file);
   }
@@ -275,11 +275,18 @@
       meses.forEach(function (m) { juntos[m] = L.juntar(S.ext[m] || [], porMes[m]); });
       var baixas = L.sugerirBaixas(S.lanc, [].concat.apply([], meses.map(function (m) { return juntos[m].itens; })));
       var datas = itens.map(function (x) { return x.d; }).sort();
+      /* um extrato antigo importado depois não apaga o saldo mais novo do mesmo mês */
+      var saldos = {};
+      meses.forEach(function (m) {
+        var novo = (e.saldos || {})[m], velho = S.exSaldo[m];
+        saldos[m] = novo && !(velho && velho.d > novo.d) ? novo : velho;
+      });
       return {
         html: '<p>' + itens.length + " lançamentos, de " + esc(A.dataBR(datas[0])) + " a " + esc(A.dataBR(datas[datas.length - 1])) + ".</p>" +
           (e.falhas ? '<div class="note w">' + e.falhas + " linha(s) não fecharam com o saldo. Confira o extrato depois de importar.</div>" : "") +
           "<h3>Meses para importar</h3>" + meses.map(function (m, i) {
-            return marca("e_mes" + i, mesCurto(m) + ": " + juntos[m].novos.length + " novos de " + porMes[m].length, !inicio || m >= inicio);
+            return marca("e_mes" + i, mesCurto(m) + ": " + juntos[m].novos.length + " novos de " + porMes[m].length, !inicio || m >= inicio) +
+              (saldos[m] ? '<p class="muted small">Saldo na conta em ' + esc(A.dataBR(saldos[m].d)) + ": " + esc(brl(saldos[m].v)) + "</p>" : "");
           }).join("") +
           (baixas.length ? "<h3>Contas que aparecem pagas no extrato</h3>" + baixas.map(function (b, i) {
             return marca("e_bx" + i, b.conta.nome + " (" + mesCurto(b.conta.mes) + ") " + brl(b.conta.valor) + " · saiu " + brl(b.item.v) + " em " + A.dataBR(b.item.d) + " para " + b.item.t, true);
@@ -287,12 +294,17 @@
         salvar: function () {
           var ops = [], escolhidos = meses.filter(function (m, i) { return marcado("e_mes" + i); });
           if (!escolhidos.length) throw { msg: "Marque pelo menos um mês." };
-          escolhidos.forEach(function (m) { ops.push({ op: "set", path: "extrato/" + m, data: { itens: juntos[m].itens } }); });
+          var mudouSaldo = false;
+          escolhidos.forEach(function (m) {
+            var dados = { itens: juntos[m].itens }, s = saldos[m], velho = S.exSaldo[m];
+            if (s) { dados.saldo = s; if (!velho || velho.d !== s.d || velho.v !== s.v) mudouSaldo = true; }
+            ops.push({ op: "set", path: "extrato/" + m, data: dados });
+          });
           baixas.forEach(function (b, i) {
             if (marcado("e_bx" + i) && escolhidos.indexOf(b.item.d.slice(0, 7)) >= 0) ops.push({ op: "update", path: "lancamentos/" + b.conta.id, data: { pago: true, pagoEm: b.item.d } });
           });
           var novos = escolhidos.reduce(function (t, m) { return t + juntos[m].novos.length; }, 0);
-          return { ops: ops, mes: escolhidos[escolhidos.length - 1], ok: novos ? novos + " lançamentos importados" : "Esse extrato já estava importado" };
+          return { ops: ops, mes: escolhidos[escolhidos.length - 1], ok: novos ? novos + " lançamentos importados" : (mudouSaldo ? "Saldo atualizado pelo extrato" : "Esse extrato já estava importado") };
         }
       };
     }

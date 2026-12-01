@@ -3,7 +3,7 @@
 var CATS=["Moradia","Contas","Mercado","Saúde","Dívida","Transporte","Delivery","Pets","Lazer","Compras","Outros"];
 var DEF={metaCasa:0,prazo:"",entradaPct:20,custosPct:5,jurosAno:11,renda1:0,renda2:0,fgts:0,simRenda:0,nome1:"",nome2:""};
 var now=new Date();
-var S={cfg:null,lanc:[],div:[],rec:[],apo:[],met:[],ext:{},fech:{},hist:{},saldos:{},regras:[],env:[],extOpen:false,ready:{},mes:now.getFullYear()+"-"+String(now.getMonth()+1).padStart(2,"0"),tab:"inicio",aberto:false};
+var S={cfg:null,lanc:[],div:[],rec:[],apo:[],met:[],ext:{},exSaldo:{},fech:{},hist:{},saldos:{},regras:[],env:[],extOpen:false,ready:{},mes:now.getFullYear()+"-"+String(now.getMonth()+1).padStart(2,"0"),tab:"inicio",aberto:false};
 var db=null;
 var $=function(id){return document.getElementById(id)};
 
@@ -65,16 +65,23 @@ function doMes(k){
     tEnt:tEnt,tGas:tGas,sobra:tEnt-tGas-estouro,pago:sum(pagas),tContas:sum(contas),aPagar:contas.filter(function(x){return !x.pago})}
 }
 function soMes(k){return nomeMes(k).split(" de ")[0]}
-/* saldo na conta: parte do último valor informado e leva a sobra de cada mês até o mês k */
+function ultimoDia(k){var p=k.split("-");return k+"-"+String(new Date(+p[0],+p[1],0).getDate()).padStart(2,"0")}
+function diaMes(d){return d.slice(8)+"/"+d.slice(5,7)}
+function fechado(m){var e=S.exSaldo[m];return !!e&&(m<hojeKey()||e.d>=ultimoDia(m))}
+/* saldo na conta: parte do fim do último extrato de um mês encerrado (ou do valor informado à mão,
+   que ganha no mesmo mês) e leva a sobra de cada mês até o mês k */
 function saldoDe(k){
-  var base=Object.keys(S.saldos).filter(function(x){return x<=k}).sort().pop();
+  var a={};
+  Object.keys(S.exSaldo).forEach(function(m){if(fechado(m))a[addMes(m,1)]={v:S.exSaldo[m].v,d:S.exSaldo[m].d}});
+  Object.keys(S.saldos).forEach(function(m){a[m]={v:S.saldos[m],mao:true}});
+  var base=Object.keys(a).filter(function(x){return x<=k}).sort().pop();
   if(!base)return null;
-  var ini=S.saldos[base],mes=base;
+  var ini=a[base].v,mes=base,mao=base===k&&!!a[base].mao,doExtrato=base===k&&!a[base].mao?a[base].d:"";
   for(;;){
     var m=doMes(mes);
-    if(!m.ent.length&&!m.gas.length)return {informado:base===k,ini:ini,vazio:mes};
+    if(!m.ent.length&&!m.gas.length)return {informado:mao,extrato:doExtrato,ini:ini,vazio:mes};
     var dest=(S.fech[mes]||[]).reduce(function(t,x){return t+(+x.v||0)},0), fim=ini+m.sobra-dest;
-    if(mes===k)return {informado:base===k,ini:ini,ent:m.tEnt,gas:m.tGas+m.estouro,dest:dest,fim:fim};
+    if(mes===k)return {informado:mao,extrato:doExtrato,ini:ini,ent:m.tEnt,gas:m.tGas+m.estouro,dest:dest,fim:fim};
     ini=fim;mes=addMes(mes,1);
   }
 }
@@ -173,19 +180,42 @@ function casaSvg(p){
     '<text x="56" y="64" text-anchor="middle" font-size="23" font-weight="700" fill="var(--sheet-ink)" font-family="-apple-system,BlinkMacSystemFont,Inter,Segoe UI,system-ui,sans-serif">'+pc+'%</text></svg>';
 }
 function cartaoSaldo(col){
-  var k=S.mes, s=saldoDe(k), ant=soMes(addMes(k,-1)), nome=soMes(k);
+  var k=S.mes, ant=addMes(k,-1), prox=addMes(k,1), nome=soMes(k), ex=S.exSaldo[k], s=saldoDe(k), real=fechado(k);
   var h='<section class="panel" data-col="'+col+'"><div class="row"><h2>Saldo no banco</h2>'+
-    (s?'<button class="btn sm w" data-act="saldo">'+(s.informado?'Editar':'Corrigir')+'</button>':'')+'</div>';
-  if(!s)return h+'<p class="empty">Diga quanto sobrou na conta no fim de '+esc(ant)+' e o app calcula quanto deve ter no fim de '+esc(nome)+'.</p><button class="btn pri w" data-act="saldo">Informar saldo</button></section>';
-  var valor=function(l,v,c){return '<div class="stat"><span class="lbl">'+esc(l)+'</span><span class="num val '+(c||'')+'">'+brl(v)+'</span></div>'};
-  if(s.vazio){
-    if(s.vazio!==k)return h+'<p class="empty">Lance as contas de '+esc(nomeMes(s.vazio))+' para a previsão chegar até '+esc(nome)+'.</p></section>';
-    return h+'<div class="grid2">'+valor((s.informado?'Sobrou de ':'Deve sobrar de ')+ant,s.ini)+'</div><p class="empty">Lance as entradas e contas de '+esc(nome)+' para ver a previsão.</p></section>';
+    (s&&!real?'<button class="btn sm w" data-act="saldo">'+(s.informado?'Editar':'Corrigir')+'</button>':'')+'</div>';
+  var valor=function(l,v){return '<div class="stat"><span class="lbl">'+esc(l)+'</span><span class="num val">'+brl(v)+'</span></div>'};
+  var grande=function(l,v){return '<div><span class="muted small">'+esc(l)+'</span><br><span class="num big2 '+(v<0?'bad':'good')+'">'+brl(v)+'</span></div>'};
+  var nota=function(l,v){return '<div class="note">'+esc(l)+': <strong class="num '+(v<0?'bad':'')+'">'+brl(v)+'</strong></div>'};
+  /* contas do mês do extrato que continuam sem baixa ainda vão sair desse dinheiro */
+  var aberto=function(m){
+    var v=doMes(m).aPagar.reduce(function(t,x){return t+(+x.valor||0)},0);
+    return v>0?'<div class="note w">Há '+brl(v)+' em contas de '+esc(soMes(m))+' sem baixa. A previsão não desconta esse valor.</div>':'';
+  };
+  var curto=function(m,d){return +ultimoDia(m).slice(8)-+d.slice(8)>4?'<div class="note w">O extrato de '+esc(soMes(m))+' vai só até '+diaMes(d)+'. Importe o do mês inteiro para o número ficar certo.</div>':''};
+  /* mês encerrado: vale o que o banco mostrou */
+  if(real){
+    var p=saldoDe(prox);
+    h+=grande('Na conta em '+diaMes(ex.d)+', pelo extrato',ex.v)+curto(k,ex.d);
+    if(p&&!p.vazio)h+=nota('Previsto no fim de '+nomeMes(prox),p.fim)+aberto(k);
+    else h+='<p class="muted small">Lance as entradas e contas de '+esc(soMes(prox))+' para ver a previsão.</p>';
+    return h+'</section>';
   }
-  h+='<div><span class="muted small">Previsto no fim de '+esc(nome)+'</span><br><span class="num big2 '+(s.fim<0?'bad':'good')+'">'+brl(s.fim)+'</span></div>'+
-    '<div class="grid2">'+valor((s.informado?'Sobrou de ':'Deve sobrar de ')+ant,s.ini)+valor('Entradas de '+nome,s.ent)+valor('Gastos de '+nome,s.gas)+(s.dest?valor('Destinado',s.dest):'')+'</div>';
-  var p=saldoDe(addMes(k,1));
-  if(p&&!p.vazio)h+='<div class="note">Seguindo assim, no fim de '+esc(nomeMes(addMes(k,1)))+': <strong class="num '+(p.fim<0?'bad':'')+'">'+brl(p.fim)+'</strong></div>';
+  var parcial=ex?'Na conta em '+diaMes(ex.d)+', pelo extrato':'';
+  if(!s)return h+(ex?grande(parcial,ex.v):'')+
+    '<p class="empty">Importe o extrato de '+esc(soMes(ant))+' e o saldo vem sozinho. Se ele já foi importado antes, importe de novo: nada se repete.</p>'+
+    '<div class="grid2 w"><button class="btn pri" data-act="enviar">Importar extrato</button><button class="btn" data-act="saldo">Informar à mão</button></div></section>';
+  var rot=s.informado?'Sobrou de '+soMes(ant):s.extrato?'Na conta em '+diaMes(s.extrato)+' (extrato)':'Deve sobrar de '+soMes(ant);
+  var avisos=s.extrato?curto(ant,s.extrato)+aberto(ant):'';
+  if(s.informado&&fechado(ant))avisos='<p class="muted small">Valor informado à mão. No extrato de '+esc(soMes(ant))+' o saldo é '+brl(S.exSaldo[ant].v)+'. Para voltar a usar o do extrato, toque em Editar e em Apagar.</p>';
+  var hoje=ex?valor('Na conta em '+diaMes(ex.d)+' (extrato)',ex.v):'';
+  if(s.vazio){
+    if(s.vazio!==k)return h+(ex?grande(parcial,ex.v):'')+'<p class="empty">Lance as contas de '+esc(nomeMes(s.vazio))+' para a previsão chegar até '+esc(nome)+'.</p></section>';
+    return h+'<div class="grid2">'+valor(rot,s.ini)+hoje+'</div>'+avisos+'<p class="empty">Lance as entradas e contas de '+esc(nome)+' para ver a previsão.</p></section>';
+  }
+  h+=grande('Previsto no fim de '+nome,s.fim)+
+    '<div class="grid2">'+valor(rot,s.ini)+hoje+valor('Entradas de '+nome,s.ent)+valor('Gastos de '+nome,s.gas)+(s.dest?valor('Destinado',s.dest):'')+'</div>'+avisos;
+  var q=saldoDe(prox);
+  if(q&&!q.vazio)h+=nota('Seguindo assim, no fim de '+nomeMes(prox),q.fim);
   return h+'<p class="muted small">Soma o que sobrou com as entradas e tira os gastos lançados no mês, pagos ou não'+(s.dest?', e o que foi destinado no fechamento':'')+'.</p></section>';
 }
 function vInicio(){
@@ -520,7 +550,8 @@ document.addEventListener("change",function(e){
   var s=e.target.closest&&e.target.closest("select[data-ext]");if(!s||!db)return;
   var it=(S.ext[S.mes]||[]).map(function(x){return Object.assign({},x)}),x=it[+s.dataset.ext];if(!x)return;
   x.c=s.value;
-  var ops=[{op:"set",path:"extrato/"+S.mes,data:{itens:it}}],tem=window.Leitura.chaveNome(x.t);
+  var dados={itens:it};if(S.exSaldo[S.mes])dados.saldo=S.exSaldo[S.mes];
+  var ops=[{op:"set",path:"extrato/"+S.mes,data:dados}],tem=window.Leitura.chaveNome(x.t);
   /* lembra a escolha para os próximos extratos */
   if(tem.length>=4)ops.push({op:"set",path:"regras/"+tem.toLowerCase().replace(/[^a-z0-9]+/g,"-"),data:{tem:tem,categoria:x.c}});
   run(db.lote(ops));
@@ -537,7 +568,7 @@ function iniciar(){
     S[key]=s.docs.map(function(x){var o=Object.assign({},x.data());o.id=x.id;return o});
     S.ready[key]=true;render()},falha)};
   db.doc("config/geral").onSnapshot(function(s){S.cfg=s.exists?s.data():null;render()},falha);
-  db.collection("extrato").onSnapshot(function(s){var o={};s.docs.forEach(function(x){o[x.id]=(x.data().itens||[])});S.ext=o;render()},falha);
+  db.collection("extrato").onSnapshot(function(s){var o={},q={};s.docs.forEach(function(x){var d=x.data();o[x.id]=d.itens||[];if(d.saldo&&d.saldo.d&&isFinite(d.saldo.v))q[x.id]={d:String(d.saldo.d),v:+d.saldo.v}});S.ext=o;S.exSaldo=q;render()},falha);
   db.collection("historico").onSnapshot(function(s){var o={};s.docs.forEach(function(x){o[x.id]=x.data()});S.hist=o;render()},falha);
   db.collection("saldos").onSnapshot(function(s){var o={};s.docs.forEach(function(x){o[x.id]=+x.data().inicial||0});S.saldos=o;render()},falha);
   db.collection("fechamentos").onSnapshot(function(s){var o={};s.docs.forEach(function(x){o[x.id]=(x.data().itens||[])});S.fech=o;render()},falha);
