@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' data:; worker-src 'self' blob:; manifest-src 'self'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Finanças">
+<title>JG Finanças</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body class="trancado">
+<div class="wrap">
+  <div class="top">
+    <div><p class="app">JG Finanças</p><h1 id="titulo">Entrar</h1></div>
+    <div class="topo-dir">
+      <span class="sync" id="sync"></span>
+      <a class="icon engrenagem" href="#ajustes">Ajustes</a>
+    </div>
+  </div>
+  <div id="view" style="display:flex;flex-direction:column;gap:16px">
+    <noscript><div class="panel"><p>Ative o JavaScript para usar o app.</p></div></noscript>
+  </div>
+</div>
+
+<nav class="tabs" aria-label="Seções"><div>
+  <a href="#inicio" data-tab="inicio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/></svg>Início</a>
+  <a href="#mes" data-tab="mes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16v14H4z"/><path d="M4 10h16M8 3v4M16 3v4"/></svg>Mês</a>
+  <a href="#dividas" data-tab="dividas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h18v10H3z"/><path d="M3 11h18"/></svg>Dívidas</a>
+  <a href="#casa" data-tab="casa"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg>Metas</a>
+</div></nav>
+
+<button class="enviar" data-act="enviar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Enviar</button>
+<button class="fab" data-act="rapido" aria-label="Lançar gasto rápido">+</button>
+<dialog id="dlg"><form class="f" id="frm" method="dialog"></form></dialog>
+<div id="toast" hidden></div>
+<input type="file" id="arq" accept="image/*,application/pdf,.pdf,.ofx,.csv,.txt" hidden>
+<input type="file" id="arqCopia" accept="application/json,.json" hidden>
+
+<script src="cofre.js"></script>
+<script src="db.js"></script>
+<script src="leitura.js"></script>
+<script src="app.js"></script>
+<script src="envio.js"></script>
+<script src="trava.js"></script>
+</body>
+</html>
