@@ -65,7 +65,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .chk.on{background:var(--good);border-color:var(--good)}
 button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .monthnav{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.monthnav h2{text-transform:capitalize}
+.monthnav h2::first-letter,.cap1::first-letter{text-transform:uppercase}
 .cat{display:grid;grid-template-columns:86px 1fr auto;gap:10px;align-items:center;font-size:13px}
 .note{background:var(--accent-soft);border-radius:12px;padding:12px 14px;font-size:14px}
 .note.w{background:var(--warn-soft)}
@@ -188,3 +188,38 @@ body.trancado nav.tabs,body.trancado .fab,body.trancado .enviar,body.trancado .e
 dialog{max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);overscroll-behavior:contain}
 .enviar:active{transform:scale(.97)}
 .lido{white-space:pre-wrap;font-size:12px;color:var(--muted);background:var(--bg);border-radius:12px;padding:10px 12px;max-height:180px;overflow:auto;margin:6px 0 0}
+
+/* ---------- computador ---------- */
+/* Menu na lateral, botões de lançar e enviar no pé dele e cartões em duas colunas. */
+nav.tabs a.so-pc,.marca,.logo-entrada{display:none}
+.colunas,.col{display:contents}
+body.trancado .logo-entrada{display:block;border-radius:16px;margin-bottom:14px;box-shadow:0 0 0 1px var(--line)}
+@media (min-width:1024px){
+  .colunas{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;align-items:start}
+  .col{display:flex;flex-direction:column;gap:20px;min-width:0}
+  body{padding-left:248px}
+  .wrap{max-width:1240px;padding:28px 32px 48px;gap:20px}
+  #view{gap:20px!important}
+  .app,.topo-dir{display:none}
+  .monthnav{justify-content:flex-start;gap:14px}
+  .monthnav h2{min-width:220px;text-align:center}
+  nav.tabs{top:0;right:auto;width:248px;padding:24px 14px;border-top:0;border-right:1px solid var(--line);background:var(--surface);-webkit-backdrop-filter:none;backdrop-filter:none;overflow:auto}
+  nav.tabs .marca{display:flex;align-items:center;gap:10px;margin:0;font-family:var(--display);font-size:20px;font-weight:700;letter-spacing:-.02em;padding:0 12px 18px}
+  nav.tabs .marca img{border-radius:9px;box-shadow:0 0 0 1px var(--line)}
+  nav.tabs div{display:flex;flex-direction:column;gap:4px;max-width:none}
+  nav.tabs a,nav.tabs a.so-pc{display:flex;flex-direction:row;justify-content:flex-start;gap:12px;padding:11px 12px;font-size:15px;font-weight:500;border-radius:12px}
+  nav.tabs a:hover{background:var(--bg)}
+  nav.tabs a.on{background:var(--accent-soft);font-weight:600}
+  nav.tabs a svg{width:22px;height:22px}
+  .fab{left:14px;right:auto;bottom:20px;width:219px;height:48px;border-radius:12px;display:flex;align-items:center;justify-content:center;gap:8px;font-size:22px;box-shadow:none}
+  .fab::after{content:"Lançar gasto";font-size:15px;font-weight:600}
+  .enviar{left:14px;right:auto;bottom:76px;width:219px;height:48px;padding:0 8px;white-space:nowrap;border-radius:12px;justify-content:center;gap:7px;font-size:14px;background:var(--accent-soft);box-shadow:none}
+  .enviar::after{content:"foto ou extrato";margin-left:-3px}
+  .btn:hover:not(:disabled),.fab:hover,.enviar:hover{filter:brightness(.96)}
+  #toast{left:calc(50% + 124px);bottom:24px}
+  dialog{width:min(500px,calc(100vw - 32px))}
+  /* tela de senha: sem menu, no meio */
+  body.trancado{padding-left:0}
+  body.trancado .wrap{max-width:480px;padding-top:12vh}
+  body.trancado .app{display:block}
+}

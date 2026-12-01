@@ -3,7 +3,7 @@
 var CATS=["Moradia","Contas","Mercado","Saúde","Dívida","Transporte","Delivery","Pets","Lazer","Compras","Outros"];
 var DEF={metaCasa:0,prazo:"",entradaPct:20,custosPct:5,jurosAno:11,renda1:0,renda2:0,fgts:0,simRenda:0,nome1:"",nome2:""};
 var now=new Date();
-var S={cfg:null,lanc:[],div:[],rec:[],apo:[],met:[],ext:{},fech:{},hist:{},regras:[],env:[],extOpen:false,ready:{},mes:now.getFullYear()+"-"+String(now.getMonth()+1).padStart(2,"0"),tab:"inicio",aberto:false};
+var S={cfg:null,lanc:[],div:[],rec:[],apo:[],met:[],ext:{},fech:{},hist:{},saldos:{},regras:[],env:[],extOpen:false,ready:{},mes:now.getFullYear()+"-"+String(now.getMonth()+1).padStart(2,"0"),tab:"inicio",aberto:false};
 var db=null;
 var $=function(id){return document.getElementById(id)};
 
@@ -63,6 +63,20 @@ function doMes(k){
   var tEnt=sum(ent),tGas=sum(plano),pagas=contas.filter(function(x){return x.pago});
   return {ent:ent,gas:plano,contas:contas,tetos:tetos,avulsos:avulsos,plan:plan,real:real,cats:cats,temExt:temExt,estouro:estouro,est:est,
     tEnt:tEnt,tGas:tGas,sobra:tEnt-tGas-estouro,pago:sum(pagas),tContas:sum(contas),aPagar:contas.filter(function(x){return !x.pago})}
+}
+function soMes(k){return nomeMes(k).split(" de ")[0]}
+/* saldo na conta: parte do último valor informado e leva a sobra de cada mês até o mês k */
+function saldoDe(k){
+  var base=Object.keys(S.saldos).filter(function(x){return x<=k}).sort().pop();
+  if(!base)return null;
+  var ini=S.saldos[base],mes=base;
+  for(;;){
+    var m=doMes(mes);
+    if(!m.ent.length&&!m.gas.length)return {informado:base===k,ini:ini,vazio:mes};
+    var dest=(S.fech[mes]||[]).reduce(function(t,x){return t+(+x.v||0)},0), fim=ini+m.sobra-dest;
+    if(mes===k)return {informado:base===k,ini:ini,ent:m.tEnt,gas:m.tGas+m.estouro,dest:dest,fim:fim};
+    ini=fim;mes=addMes(mes,1);
+  }
 }
 function fimDiv(x){
   if(x.quitada)return "";
@@ -158,9 +172,26 @@ function casaSvg(p){
     '<circle class="arc" cx="56" cy="56" r="46" fill="none" stroke="var(--ring)" stroke-width="9" stroke-linecap="round" stroke-dasharray="'+c.toFixed(1)+'" stroke-dashoffset="'+(c*(1-p)).toFixed(1)+'" transform="rotate(-90 56 56)"'+(p?'':' opacity="0"')+'/>'+
     '<text x="56" y="64" text-anchor="middle" font-size="23" font-weight="700" fill="var(--sheet-ink)" font-family="-apple-system,BlinkMacSystemFont,Inter,Segoe UI,system-ui,sans-serif">'+pc+'%</text></svg>';
 }
+function cartaoSaldo(col){
+  var k=S.mes, s=saldoDe(k), ant=soMes(addMes(k,-1)), nome=soMes(k);
+  var h='<section class="panel" data-col="'+col+'"><div class="row"><h2>Saldo no banco</h2>'+
+    (s?'<button class="btn sm w" data-act="saldo">'+(s.informado?'Editar':'Corrigir')+'</button>':'')+'</div>';
+  if(!s)return h+'<p class="empty">Diga quanto sobrou na conta no fim de '+esc(ant)+' e o app calcula quanto deve ter no fim de '+esc(nome)+'.</p><button class="btn pri w" data-act="saldo">Informar saldo</button></section>';
+  var valor=function(l,v,c){return '<div class="stat"><span class="lbl">'+esc(l)+'</span><span class="num val '+(c||'')+'">'+brl(v)+'</span></div>'};
+  if(s.vazio){
+    if(s.vazio!==k)return h+'<p class="empty">Lance as contas de '+esc(nomeMes(s.vazio))+' para a previsão chegar até '+esc(nome)+'.</p></section>';
+    return h+'<div class="grid2">'+valor((s.informado?'Sobrou de ':'Deve sobrar de ')+ant,s.ini)+'</div><p class="empty">Lance as entradas e contas de '+esc(nome)+' para ver a previsão.</p></section>';
+  }
+  h+='<div><span class="muted small">Previsto no fim de '+esc(nome)+'</span><br><span class="num big2 '+(s.fim<0?'bad':'good')+'">'+brl(s.fim)+'</span></div>'+
+    '<div class="grid2">'+valor((s.informado?'Sobrou de ':'Deve sobrar de ')+ant,s.ini)+valor('Entradas de '+nome,s.ent)+valor('Gastos de '+nome,s.gas)+(s.dest?valor('Destinado',s.dest):'')+'</div>';
+  var p=saldoDe(addMes(k,1));
+  if(p&&!p.vazio)h+='<div class="note">Seguindo assim, no fim de '+esc(nomeMes(addMes(k,1)))+': <strong class="num '+(p.fim<0?'bad':'')+'">'+brl(p.fim)+'</strong></div>';
+  return h+'<p class="muted small">Soma o que sobrou com as entradas e tira os gastos lançados no mês, pagos ou não'+(s.dest?', e o que foi destinado no fechamento':'')+'.</p></section>';
+}
 function vInicio(){
   var k=casa(), d=dividas(), m=doMes(S.mes), pl=planoDiv(), h="";
-  h+='<section class="panel sheet"><div class="hero">'+casaSvg(k.pct)+'<div style="display:flex;flex-direction:column;gap:6px;min-width:0">'+
+  h+=cartaoSaldo("a");
+  h+='<section class="panel sheet" data-col="a"><div class="hero">'+casaSvg(k.pct)+'<div style="display:flex;flex-direction:column;gap:6px;min-width:0">'+
      '<span class="eyebrow">Entrada da casa</span>'+
      '<span class="num big">'+brl0(k.disp)+'</span>'+
      '<span class="muted small">de '+brl0(k.alvo)+' ('+(k.c.entradaPct)+'% de entrada + '+k.c.custosPct+'% de escritura e ITBI)</span>'+
@@ -171,18 +202,18 @@ function vInicio(){
   var av=[];
   m.aPagar.forEach(function(x){var v=vencInfo(x);if(v)av.push('<div class="item"><span class="nm">'+esc(x.nome)+'<small>'+brl(x.valor)+'</small></span><span class="pill '+v.c+'">'+v.t+'</span></div>')});
   m.est.forEach(function(c){if(m.plan[c])av.push('<div class="item"><span class="nm">'+esc(c)+'<small>teto de '+brl0(m.plan[c])+', gasto de '+brl0(m.real[c])+'</small></span><span class="pill no">Estourou '+brl0(m.real[c]-m.plan[c])+'</span></div>')});
-  if(av.length)h+='<section class="panel"><h2>Atenção</h2><div class="list">'+av.join("")+'</div></section>';
+  if(av.length)h+='<section class="panel" data-col="b"><h2>Atenção</h2><div class="list">'+av.join("")+'</div></section>';
 
   var r=achar(S.met,"reserva");
   if(r){
     var rp=+r.valor?Math.min(1,(+r.guardado||0)/r.valor):0;
-    h+='<section class="panel"><div class="row"><h2>Reserva de emergência</h2>'+(rp>=1?'<span class="pill ok">Completa</span>':'<button class="icon w" data-act="ed-meta" data-id="reserva">Editar</button>')+'</div>'+
+    h+='<section class="panel" data-col="b"><div class="row"><h2>Reserva de emergência</h2>'+(rp>=1?'<span class="pill ok">Completa</span>':'<button class="icon w" data-act="ed-meta" data-id="reserva">Editar</button>')+'</div>'+
        '<div class="row" style="justify-content:flex-start;align-items:baseline"><span class="num big2">'+brl0(r.guardado)+'</span><span class="muted">de '+brl0(r.valor)+'</span></div>'+
        '<div class="bar g"><i style="width:'+Math.round(rp*100)+'%"></i></div>'+
        '<p class="muted small">É ela que evita o empréstimo rápido e os juros por atraso.</p></section>';
   }
 
-  h+='<section class="panel"><div class="row"><h2>Não dever a ninguém</h2>'+
+  h+='<section class="panel" data-col="b"><div class="row"><h2>Não dever a ninguém</h2>'+
      (d.ativas.length?'<span class="pill pend">'+d.ativas.length+' em aberto</span>':(S.div.length?'<span class="pill ok">Tudo quitado</span>':''))+'</div>';
   if(!S.div.length) h+='<p class="empty">Nenhuma dívida cadastrada ainda. Cadastre na aba Dívidas.</p>';
   else{
@@ -193,7 +224,7 @@ function vInicio(){
   }
   h+='</section>';
 
-  h+='<section class="panel"><div class="row"><h2 style="text-transform:capitalize">'+esc(nomeMes(S.mes))+'</h2><a class="icon" href="#mes">Abrir o mês</a></div>'+
+  h+='<section class="panel" data-col="a"><div class="row"><h2 class="cap1">'+esc(nomeMes(S.mes))+'</h2><a class="icon" href="#mes">Abrir o mês</a></div>'+
      '<div class="grid2"><div class="stat"><span class="lbl">Entradas</span><span class="num val">'+brl0(m.tEnt)+'</span></div>'+
      '<div class="stat"><span class="lbl">Gastos</span><span class="num val">'+brl0(m.tGas+m.estouro)+'</span></div>'+
      '<div class="stat"><span class="lbl">Sobra prevista</span><span class="num val '+(m.sobra<0?'bad':'good')+'">'+brl0(m.sobra)+'</span></div></div>';
@@ -236,16 +267,18 @@ function vMes(){
   h+='<div class="row w" style="justify-content:flex-start;flex-wrap:wrap"><button class="btn pri" data-act="add-gasto">+ Conta</button><button class="btn" data-act="add-entrada">+ Entrada</button>'+(temAlgo?'<button class="btn" data-act="fechar">'+(fe.length?'Destinar mais':'Fechar mês')+'</button>':'')+
      (faltam?'<button class="btn" data-act="copiar" data-de="'+esc(ant)+'">Trazer '+faltam+' fixa'+(faltam>1?'s':'')+' de '+esc(mesCurto(ant))+'</button>':'')+'</div></section>';
 
+  h+=cartaoSaldo("b");
+
   if(!temAlgo){
-    h+='<section class="panel"><p class="empty">Nenhum lançamento em '+esc(nomeMes(S.mes))+'.</p>'+(faltam?'<button class="btn w" data-act="copiar" data-de="'+esc(ant)+'">Trazer contas fixas e tetos de '+esc(nomeMes(ant))+'</button>':'')+'</section>';
+    h+='<section class="panel" data-col="a"><p class="empty">Nenhum lançamento em '+esc(nomeMes(S.mes))+'.</p>'+(faltam?'<button class="btn w" data-act="copiar" data-de="'+esc(ant)+'">Trazer contas fixas e tetos de '+esc(nomeMes(ant))+'</button>':'')+'</section>';
     return h+vExtrato(m);
   }
-  h+='<section class="panel"><h2>Entradas</h2><div class="list">'+(m.ent.map(linhaLanc).join("")||'<p class="empty">Nenhuma entrada lançada.</p>')+'</div></section>';
+  h+='<section class="panel" data-col="a"><h2>Entradas</h2><div class="list">'+(m.ent.map(linhaLanc).join("")||'<p class="empty">Nenhuma entrada lançada.</p>')+'</div></section>';
   var ord=m.contas.slice().sort(function(a,b){return (a.pago?1:0)-(b.pago?1:0)||(+a.venc||99)-(+b.venc||99)||(a.criado||0)-(b.criado||0)});
-  h+='<section class="panel"><h2>Contas do mês</h2><div class="list">'+(ord.map(linhaLanc).join("")||'<p class="empty">Nenhuma conta lançada.</p>')+'</div></section>';
+  h+='<section class="panel" data-col="a"><h2>Contas do mês</h2><div class="list">'+(ord.map(linhaLanc).join("")||'<p class="empty">Nenhuma conta lançada.</p>')+'</div></section>';
 
   var ks=m.cats.slice().sort(function(a,b){return (m.real[b]||0)-(m.real[a]||0)||(m.plan[b]||0)-(m.plan[a]||0)});
-  h+='<section class="panel"><div class="row"><h2>Tetos por categoria</h2><button class="btn sm w" data-act="add-teto">+ Teto</button></div><div>'+
+  h+='<section class="panel" data-col="b"><div class="row"><h2>Tetos por categoria</h2><button class="btn sm w" data-act="add-teto">+ Teto</button></div><div>'+
      ks.map(function(c){var r=m.real[c]||0,p=m.plan[c]||0,over=r>p+0.005;
        return '<div class="teto"><div class="row"><span>'+esc(c)+'</span><span class="num '+(over?'bad':'')+'">'+brl0(r)+' <span class="muted" style="font-weight:400">'+(p?'de '+brl0(p):'sem teto')+'</span></span></div>'+
          '<div class="bar'+(over?' r':'')+'"><i style="width:'+(p?Math.min(100,Math.round(100*r/p)):(r?100:0))+'%"></i></div></div>'}).join("")+'</div>'+
@@ -254,13 +287,13 @@ function vMes(){
 
   if(m.avulsos.length){
     var av=m.avulsos.slice().sort(function(a,b){return (b.criado||0)-(a.criado||0)});
-    h+='<section class="panel"><h2>Lançamentos rápidos</h2><div class="list">'+av.map(linhaLanc).join("")+'</div>'+
+    h+='<section class="panel" data-col="a"><h2>Lançamentos rápidos</h2><div class="list">'+av.map(linhaLanc).join("")+'</div>'+
        (m.temExt?'<p class="muted small">Os de datas já cobertas pelo extrato ficam só como anotação.</p>':'')+'</section>';
   }
   return h+vExtrato(m);
 }
 function vExtrato(m){
-  var it=S.ext[S.mes]||[],h='<section class="panel"><div class="row"><h2>Extrato do banco</h2><button class="btn sm w" data-act="enviar">Importar extrato</button></div>';
+  var it=S.ext[S.mes]||[],h='<section class="panel" data-col="b"><div class="row"><h2>Extrato do banco</h2><button class="btn sm w" data-act="enviar">Importar extrato</button></div>';
   if(!it.length)return h+'<p class="empty">Baixe o extrato no aplicativo do banco (PDF do Bradesco, OFX ou CSV) e importe aqui. O app separa por categoria e compara o gasto real com os tetos.</p></section>';
   var tR=0,tE=0;
   it.forEach(function(x){if(x.c==="Ignorar")return;if(x.e)tE+=x.v;else tR+=x.v});
@@ -276,19 +309,19 @@ function vExtrato(m){
 function mesCurto(k){var p=k.split("-");return new Date(Date.UTC(+p[0],+p[1]-1,15)).toLocaleDateString("pt-BR",{month:"short",year:"numeric",timeZone:"UTC"})}
 function vDividas(){
   var d=dividas(), pl=planoDiv(), h="";
-  h+='<section class="panel"><div class="row"><h2>Dívidas</h2><button class="btn pri sm w" data-act="add-div">+ Dívida</button></div>'+
+  h+='<section class="panel" data-col="a"><div class="row"><h2>Dívidas</h2><button class="btn pri sm w" data-act="add-div">+ Dívida</button></div>'+
      '<div class="grid2"><div class="stat"><span class="lbl">Saldo devedor</span><span class="num val bad">'+brl(d.saldo)+'</span></div>'+
      '<div class="stat"><span class="lbl">Parcelas por mês</span><span class="num val">'+brl(d.parcelas)+'</span></div></div>'+
      (d.semSaldo?'<div class="note w">'+d.semSaldo+' dívida(s) ainda sem o saldo total. Preencha para o plano ficar certo.</div>':'')+'</section>';
-  if(!S.div.length){h+='<section class="panel"><p class="empty">Nenhuma dívida cadastrada. Use o botão acima.</p></section>';return h}
+  if(!S.div.length){h+='<section class="panel" data-col="b"><p class="empty">Nenhuma dívida cadastrada. Use o botão acima.</p></section>';return h}
   if(d.ativas.length){
-    h+='<section class="panel"><h2>Plano de quitação</h2><div class="grid2">'+
-       '<div class="stat"><span class="lbl">Nome limpo no Serasa</span><span class="num val '+(pl.temSerasa?'':'good')+'" style="text-transform:capitalize">'+(pl.temSerasa?(pl.limpo?esc(nomeMes(pl.limpo)):'sem data'):'já está')+'</span></div>'+
-       '<div class="stat"><span class="lbl">Sem nenhuma dívida</span><span class="num val" style="text-transform:capitalize">'+(pl.livre?esc(nomeMes(pl.livre)):'sem data')+'</span></div></div>'+
+    h+='<section class="panel" data-col="a"><h2>Plano de quitação</h2><div class="grid2">'+
+       '<div class="stat"><span class="lbl">Nome limpo no Serasa</span><span class="num val cap1 '+(pl.temSerasa?'':'good')+'">'+(pl.temSerasa?(pl.limpo?esc(nomeMes(pl.limpo)):'sem data'):'já está')+'</span></div>'+
+       '<div class="stat"><span class="lbl">Sem nenhuma dívida</span><span class="num val cap1">'+(pl.livre?esc(nomeMes(pl.livre)):'sem data')+'</span></div></div>'+
        '<p class="muted small">A data vem do mês previsto de cada dívida ou, nas parceladas, do saldo dividido pela parcela.</p></section>';
   }
   var ord=S.div.slice().sort(function(a,b){return (a.quitada?1:0)-(b.quitada?1:0)||(fimDiv(a)||"9999").localeCompare(fimDiv(b)||"9999")||(+a.total||9e9)-(+b.total||9e9)});
-  h+='<section class="panel"><h3>Na ordem em que saem</h3><div class="list">'+ord.map(function(x){
+  h+='<section class="panel" data-col="b"><h3>Na ordem em que saem</h3><div class="list">'+ord.map(function(x){
     var f=fimDiv(x);
     return '<div class="item"><span class="nm">'+esc(x.credor)+'<small>'+(+x.parcela?brl(x.parcela)+' por mês':'à vista')+(x.serasa?' · no Serasa':'')+(x.obs?' · '+esc(x.obs):'')+'</small></span>'+
       (x.quitada?'<span class="pill ok">Quitada</span>':((f?'<span class="pill info">'+esc(mesCurto(f))+'</span>':'<span class="pill pend">Sem data</span>')+(+x.total?'<span class="num vl">'+brl0(x.total)+'</span>':'<span class="pill pend">Saldo?</span>')))+
@@ -297,7 +330,7 @@ function vDividas(){
 }
 function vCasa(){
   var k=casa(), h="";
-  h+='<section class="panel"><div class="row"><h2>Meta da casa</h2><button class="btn sm w" data-act="cfg">Ajustar meta</button></div>'+
+  h+='<section class="panel" data-col="a"><div class="row"><h2>Meta da casa</h2><button class="btn sm w" data-act="cfg">Ajustar meta</button></div>'+
      '<div class="grid2"><div class="stat"><span class="lbl">Valor da casa</span><span class="num val">'+brl0(k.c.metaCasa)+'</span></div>'+
      '<div class="stat"><span class="lbl">Entrada + custos</span><span class="num val">'+brl0(k.alvo)+'</span></div>'+
      '<div class="stat"><span class="lbl">Já guardado</span><span class="num val good">'+brl0(k.guardado)+'</span>'+(k.fgts?'<span class="muted small">+ '+brl0(k.fgts)+' de FGTS</span>':'<span class="muted small">sem FGTS informado</span>')+'</div>'+
@@ -305,37 +338,37 @@ function vCasa(){
      '<div class="bar"><i style="width:'+Math.round(k.pct*100)+'%"></i></div>'+
      '<p class="muted small">Para chegar em '+esc(nomeMes(k.c.prazo))+': '+brl0(k.porMes)+' por mês'+(k.previsto?', ou '+brl0(k.porMesP)+' por mês se entrarem os '+brl0(k.previsto)+' previstos abaixo':'')+'.</p></section>';
 
-  h+='<section class="panel"><div class="row"><h2>Guardado para a casa</h2><button class="btn pri sm w" data-act="add-apo">+ Depósito</button></div><div class="list">'+
+  h+='<section class="panel" data-col="a"><div class="row"><h2>Guardado para a casa</h2><button class="btn pri sm w" data-act="add-apo">+ Depósito</button></div><div class="list">'+
      (S.apo.slice().sort(function(a,b){return String(b.data).localeCompare(String(a.data))}).map(function(x){
        return '<div class="item"><span class="nm">'+esc(x.nota||"Depósito")+'<small>'+esc(String(x.data||"").split("-").reverse().join("/"))+'</small></span><span class="num vl">'+brl(x.valor)+'</span><button class="icon w" data-act="ed-apo" data-id="'+esc(x.id)+'">Editar</button></div>'}).join("")||
      '<p class="empty">Nada guardado ainda. Cada depósito na reserva da casa entra aqui e enche a casa do início.</p>')+'</div></section>';
 
-  h+='<section class="panel"><div class="row"><h2>Valores a receber</h2><button class="btn sm w" data-act="add-rec">+ Valor</button></div><div class="list">'+
+  h+='<section class="panel" data-col="b"><div class="row"><h2>Valores a receber</h2><button class="btn sm w" data-act="add-rec">+ Valor</button></div><div class="list">'+
      (S.rec.map(function(x){
        return '<div class="item"><span class="nm">'+esc(x.nome)+'<small>'+esc(x.status||"")+(+x.valor?' · pedido de '+brl0(x.valor):'')+'</small></span>'+
        (x.recebido?'<span class="pill ok">Recebido</span>':'<span class="num vl">'+brl0(x.estimado)+'</span>')+
        '<button class="icon w" data-act="ed-rec" data-id="'+esc(x.id)+'">Editar</button></div>'}).join("")||'<p class="empty">Nenhum valor a receber cadastrado.</p>')+'</div>'+
      '<p class="muted small">O número à direita é a estimativa do que deve sobrar líquido. Não conta como guardado até cair na conta.</p></section>';
 
-  h+='<section class="panel"><div class="row"><h2>Próximas metas</h2><button class="btn sm w" data-act="add-meta">+ Meta</button></div><div class="list">'+
+  h+='<section class="panel" data-col="b"><div class="row"><h2>Próximas metas</h2><button class="btn sm w" data-act="add-meta">+ Meta</button></div><div class="list">'+
      (S.met.slice().sort(function(a,b){return (a.criado||0)-(b.criado||0)}).map(function(x){
        var p=+x.valor?Math.min(1,(+x.guardado||0)/x.valor):0;
        return '<div class="item" style="flex-wrap:wrap"><span class="nm">'+esc(x.nome)+'<small>'+esc(x.obs||"")+'</small></span><span class="num vl">'+(+x.valor?brl0(x.guardado)+' de '+brl0(x.valor):'definir valor')+'</span><button class="icon w" data-act="ed-meta" data-id="'+esc(x.id)+'">Editar</button><div class="bar" style="flex-basis:100%"><i style="width:'+Math.round(p*100)+'%"></i></div></div>'}).join("")||
      '<p class="empty">Nenhuma outra meta cadastrada.</p>')+'</div></section>';
 
   var cen=cenarios();
-  h+='<section class="panel"><div class="row"><h2>E se mudar?</h2><button class="btn sm w" data-act="cfg">Ajustar</button></div>'+
+  h+='<section class="panel" data-col="a"><div class="row"><h2>E se mudar?</h2><button class="btn sm w" data-act="cfg">Ajustar</button></div>'+
      '<div><div class="cen hd"><span>Cenário</span><span>Entrada</span><span>Casa até</span></div>'+
      cen.map(function(o){return '<div class="cen"><span>'+esc(o.l)+'<br><small class="muted">parcela de '+brl0(o.m.parcela)+'</small></span><span class="num">'+brl0(o.e)+'</span><span class="num '+(o.m.v>=k.c.metaCasa?'good':'')+'">'+brl0(o.m.v)+'</span></div>'}).join("")+'</div>'+
      '<p class="muted small">"Casa até" é o maior valor de imóvel que fecha no cenário, considerando a entrada disponível e a parcela de até 30% da renda. O que trava hoje é a '+esc(cen[0].m.trava==="entrada"?"entrada":"renda")+'.</p></section>';
 
   var pts=serie();
-  h+='<section class="panel"><h2>Para onde vocês vão</h2>'+evoSvg(pts)+
+  h+='<section class="panel" data-col="b"><h2>Para onde vocês vão</h2>'+evoSvg(pts)+
      '<div class="leg"><span><i style="background:var(--bad)"></i>Dívida</span><span><i style="background:var(--good)"></i>Guardado</span></div>'+
      '<p class="muted small">Projeção de 2 anos pelas parcelas, pelas datas de quitação e pela sobra do mês atual. Cada mês fechado no app vira um ponto real.</p></section>';
 
   var ok=k.renda>=k.rendaNec;
-  h+='<section class="panel"><h2>O financiamento fecha?</h2>'+
+  h+='<section class="panel" data-col="a"><h2>O financiamento fecha?</h2>'+
      '<div class="grid2"><div class="stat"><span class="lbl">Valor financiado</span><span class="num val">'+brl0(k.fin)+'</span></div>'+
      '<div class="stat"><span class="lbl">Parcela inicial</span><span class="num val">'+brl0(k.price)+' a '+brl0(k.sac)+'</span></div>'+
      '<div class="stat"><span class="lbl">Renda exigida</span><span class="num val">'+brl0(k.rendaNec)+'</span></div>'+
@@ -347,13 +380,24 @@ function vCasa(){
 function vazio(){return !S.lanc.length&&!S.div.length&&!S.met.length}
 function vAjustes(){
   var ult="";try{ult=localStorage.getItem("jgfin:ultimaCopia")||""}catch(e){}
-  return '<section class="panel"><h2>Cópia de segurança</h2><p class="muted small">Os dados ficam só neste aparelho. Se limpar o navegador ou trocar de celular, só a cópia traz tudo de volta. O arquivo sai criptografado e abre com a senha usada no dia em que foi salvo.</p>'+
+  return '<section class="panel" data-col="a"><h2>Cópia de segurança</h2><p class="muted small">Os dados ficam só neste aparelho. Se limpar o navegador ou trocar de celular, só a cópia traz tudo de volta. O arquivo sai criptografado e abre com a senha usada no dia em que foi salvo.</p>'+
     '<p class="muted small">'+(ult?'Última cópia: '+esc(dataBR(ult))+'.':'Nenhuma cópia salva ainda.')+'</p>'+
     '<div class="botoes"><button class="btn pri" data-act="salvar-copia">Salvar cópia</button><button class="btn" data-act="abrir-copia">Abrir arquivo de dados</button></div></section>'+
-    '<section class="panel"><h2>Nomes e meta</h2><div class="botoes"><button class="btn" data-act="cfg">Ajustar nomes, rendas e meta</button></div></section>'+
-    '<section class="panel"><h2>Segurança</h2><p class="muted small">O app tranca sozinho depois de 5 minutos parado ou 3 minutos em segundo plano. Fotos e arquivos enviados são lidos aqui no aparelho e não são guardados.</p>'+
+    '<section class="panel" data-col="b"><h2>Nomes e meta</h2><div class="botoes"><button class="btn" data-act="cfg">Ajustar nomes, rendas e meta</button></div></section>'+
+    '<section class="panel" data-col="b"><h2>Segurança</h2><p class="muted small">O app tranca sozinho depois de 5 minutos parado ou 3 minutos em segundo plano. Fotos e arquivos enviados são lidos aqui no aparelho e não são guardados.</p>'+
     '<div class="botoes"><button class="btn" data-act="trancar">Trancar agora</button><button class="btn" data-act="trocar-senha">Trocar senha</button><button class="btn danger" data-act="apagar-tudo">Apagar tudo deste aparelho</button></div></section>';
 }
+/* tela larga: reparte os cartões em duas colunas. No celular nada muda. */
+var telaLarga=window.matchMedia("(min-width:1024px)");
+function emColunas(v){
+  if(!telaLarga.matches)return;
+  var caixa=document.createElement("div"),a=document.createElement("div"),b=document.createElement("div");
+  caixa.className="colunas";a.className=b.className="col";
+  Array.prototype.slice.call(v.children).forEach(function(el){var c=el.getAttribute("data-col");if(c)(c==="b"?b:a).appendChild(el)});
+  if(!a.children.length&&!b.children.length)return;
+  caixa.appendChild(a);caixa.appendChild(b);v.appendChild(caixa);
+}
+telaLarga.addEventListener("change",function(){render()});
 function render(){
   if(!S.aberto)return;
   $("titulo").textContent={inicio:"Resumo",mes:"Mês",dividas:"Dívidas",casa:"Metas",ajustes:"Ajustes"}[S.tab]||"Resumo";
@@ -363,6 +407,7 @@ function render(){
   h=({inicio:vInicio,mes:vMes,dividas:vDividas,casa:vCasa,ajustes:vAjustes}[S.tab]||vInicio)();
   if(S.tab==="inicio"&&vazio())h='<section class="panel"><h2>Comece por aqui</h2><p class="muted">Se você recebeu o arquivo com os seus dados, abra ele agora. Senão, use o botão + ou o botão Enviar.</p><div class="botoes"><button class="btn pri" data-act="abrir-copia">Abrir arquivo de dados</button></div></section>'+h;
   v.innerHTML=h;
+  emColunas(v);
   v.classList.toggle("in",!!S.anim);S.anim=false;
 }
 
@@ -421,6 +466,11 @@ document.addEventListener("click",function(e){
   if(a==="trocar-senha"){window.Ajustes.trocarSenha();return}
   if(a==="apagar-tudo"){window.Ajustes.apagarTudo();return}
   if(a==="pago"){var x=achar(S.lanc,id);if(x)run(db.collection("lancamentos").doc(id).update({pago:!x.pago,pagoEm:x.pago?"":hojeISO()}));return}
+  if(a==="saldo"){
+    var mk=S.mes,tinha=S.saldos.hasOwnProperty(mk),sd=saldoDe(mk);
+    abrir("Saldo no banco",[{k:"valor",l:"Quanto sobrou na conta no fim de "+soMes(addMes(mk,-1))+" (sem contar o que já está lançado em "+soMes(mk)+")",t:"money"}],{valor:tinha?S.saldos[mk]:(sd?sd.ini:0)},
+      function(o){return db.doc("saldos/"+mk).set({inicial:o.valor,em:hojeISO()})},
+      tinha?function(){return db.doc("saldos/"+mk).delete()}:null);return}
   if(a==="rapido"){
     abrir("Lançar gasto",F.rapido,{valor:0,categoria:"Mercado",nome:"",quem:quemPadrao()},function(o){
       if(!(o.valor>0))return Promise.reject({msg:"Informe o valor do gasto."});
@@ -489,6 +539,7 @@ function iniciar(){
   db.doc("config/geral").onSnapshot(function(s){S.cfg=s.exists?s.data():null;render()},falha);
   db.collection("extrato").onSnapshot(function(s){var o={};s.docs.forEach(function(x){o[x.id]=(x.data().itens||[])});S.ext=o;render()},falha);
   db.collection("historico").onSnapshot(function(s){var o={};s.docs.forEach(function(x){o[x.id]=x.data()});S.hist=o;render()},falha);
+  db.collection("saldos").onSnapshot(function(s){var o={};s.docs.forEach(function(x){o[x.id]=+x.data().inicial||0});S.saldos=o;render()},falha);
   db.collection("fechamentos").onSnapshot(function(s){var o={};s.docs.forEach(function(x){o[x.id]=(x.data().itens||[])});S.fech=o;render()},falha);
   ouvir("lancamentos","lanc");ouvir("dividas","div");ouvir("areceber","rec");ouvir("aportes","apo");ouvir("metas","met");ouvir("regras","regras");ouvir("envios","env");
   rota();
