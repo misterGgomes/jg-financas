@@ -474,8 +474,8 @@ function apSlides(){
   var mesN=cap(nomeMes(k)),tGas=m.tGas+m.estouro,tTetos=m.tGas-m.tContas;
   var sum=function(a){return a.reduce(function(t,x){return t+(+x.valor||0)},0)};
   var porValor=function(a,b){return (+b.valor||0)-(+a.valor||0)};
-  var card=function(l,v,cl,sub){return '<div class="ap-card"><span>'+esc(l)+'</span><b class="'+(cl||"")+'">'+v+'</b>'+(sub?'<small>'+esc(sub)+'</small>':'')+'</div>'};
-  var linha=function(a,b,cl){return '<div class="ap-li"><span>'+a+'</span><b class="'+(cl||"")+'">'+b+'</b></div>'};
+  var card=function(l,v,cl,sub,k){return '<div class="ap-card '+(k||"")+'"><span>'+esc(l)+'</span><b class="'+(cl||"")+'">'+v+'</b>'+(sub?'<small>'+esc(sub)+'</small>':'')+'</div>'};
+  var linha=function(a,b,cl,x){return '<div class="ap-li '+(x||"")+'"><span>'+a+'</span><b class="'+(cl||"")+'">'+b+'</b></div>'};
   var pq=function(t){return '<small>'+esc(t)+'</small>'};
   var barra=function(p,r){return '<div class="ap-barra"><i class="'+(r?"r":"")+'" style="width:'+Math.max(0,Math.min(100,Math.round(p*100)))+'%"></i></div>'};
   var nota=function(t){return '<div class="ap-nota">'+t+'</div>'};
@@ -484,24 +484,24 @@ function apSlides(){
   /* resumo do mês */
   if(vazioMes)r='<p class="ap-grande">Nada lançado em '+esc(nomeMes(k))+' ainda.</p>';
   else{
-    r='<div class="ap-cards">'+card("Entra",brl0(m.tEnt))+card("Sai",brl0(tGas),"",m.estouro>0.005?"inclui "+brl0(m.estouro)+" acima dos tetos":"")+card("Sobra",brl0(m.sobra),m.sobra<0?"bad":"good")+'</div>';
-    if(m.tEnt>0)r+='<div class="ap-bloco"><p>Dos '+brl0(m.tEnt)+' que entram, '+brl0(tGas)+' ('+Math.round(100*tGas/m.tEnt)+'%) já têm destino.</p>'+barra(tGas/m.tEnt,tGas>m.tEnt)+'</div>';
-    if(m.tContas>0)r+='<div class="ap-bloco"><p>'+brl0(m.pago)+' pagos de '+brl0(m.tContas)+' em contas.</p>'+barra(m.pago/m.tContas)+'</div>';
+    r='<div class="ap-cards">'+card("Entra",brl0(m.tEnt),"","","v")+card("Sai",brl0(tGas),"",m.estouro>0.005?"inclui "+brl0(m.estouro)+" acima dos tetos":"","r")+card("Sobra",brl0(m.sobra),m.sobra<0?"bad":"good","","hero")+'</div>';
+    var bl='';if(m.tEnt>0)bl+='<div class="ap-bloco"><p>Dos '+brl0(m.tEnt)+' que entram, '+brl0(tGas)+' ('+Math.round(100*tGas/m.tEnt)+'%) já têm destino.</p>'+barra(tGas/m.tEnt,tGas>m.tEnt)+'</div>';
+    if(m.tContas>0)bl+='<div class="ap-bloco"><p>'+brl0(m.pago)+' pagos de '+brl0(m.tContas)+' em contas.</p>'+barra(m.pago/m.tContas)+'</div>';if(bl)r+='<div class="ap-2">'+bl+'</div>';
     if(s&&!s.vazio)r+=nota('Previsto na conta no fim de '+esc(soMes(k))+': <b class="'+(s.fim<0?"bad":"")+'">'+brl0(s.fim)+'</b>');
   }
   L.push({k:"Resumo do mês",t:mesN,c:r});
 
   /* entradas e contas */
   if(m.ent.length||m.contas.length){
-    var cts=m.contas.slice().sort(porValor),resto=cts.slice(6);
-    r='<div class="ap-2"><div><h3>De onde vem</h3>'+
+    var cts=m.contas.slice().sort(porValor),resto=cts.slice(5);
+    r='<div class="ap-2"><div class="ap-pn"><h3>De onde vem</h3>'+
       (m.ent.slice().sort(porValor).slice(0,6).map(function(x){return linha(esc(x.nome)+(x.cheio?pq(x.ferias+" dias de férias descontados"):""),brl0(x.valor),"good")}).join("")||'<p class="mut">Nenhuma entrada lançada.</p>')+
-      linha("<strong>Total</strong>",brl0(m.tEnt),"good")+'</div>'+
-      '<div><h3>Para onde vai</h3>'+
-      cts.slice(0,6).map(function(x){return linha((x.pago?"✓ ":"")+esc(x.nome)+(+x.venc?pq("vence dia "+(+x.venc)):""),brl0(x.valor))}).join("")+
+      linha("<strong>Total</strong>",brl0(m.tEnt),"good","tot")+'</div>'+
+      '<div class="ap-pn"><h3>Para onde vai</h3>'+
+      cts.slice(0,5).map(function(x){return linha((x.pago?"✓ ":"")+esc(x.nome)+(+x.venc?pq("vence dia "+(+x.venc)):""),brl0(x.valor))}).join("")+
       (resto.length?linha("e mais "+resto.length+" contas",brl0(sum(resto))):"")+
       (tTetos>0.005?linha("Tetos de gasto",brl0(tTetos)):"")+
-      linha("<strong>Total</strong>",brl0(m.tContas+Math.max(0,tTetos)))+'</div></div>';
+      linha("<strong>Total</strong>",brl0(m.tContas+Math.max(0,tTetos)),"","tot")+'</div></div>';
     L.push({k:"Detalhe",t:"De onde vem e para onde vai",c:r});
   }
 
@@ -520,9 +520,9 @@ function apSlides(){
     if(!d.ativas.length)r='<p class="ap-grande good">Todas as dívidas estão quitadas.</p>';
     else{
       var at=pl.lista.slice().sort(function(a,b){return (a.f||"9999").localeCompare(b.f||"9999")||(+a.x.total||9e9)-(+b.x.total||9e9)});
-      r='<div class="ap-cards ap-c4">'+card("Devemos",brl0(d.saldo),"bad")+card("Parcelas por mês",brl0(d.parcelas))+
-        card("Nome limpo",pl.temSerasa?(pl.limpo?mesCurto(pl.limpo):"sem data"):"já está",pl.temSerasa?"":"good")+card("Sem dívidas",pl.livre?mesCurto(pl.livre):"sem data")+'</div>'+
-        '<div>'+at.slice(0,7).map(function(o){var x=o.x;
+      r='<div class="ap-cards ap-c4">'+card("Devemos",brl0(d.saldo),"bad","","r")+card("Parcelas por mês",brl0(d.parcelas),"","","n")+
+        card("Nome limpo",pl.temSerasa?(pl.limpo?mesCurto(pl.limpo):"sem data"):"já está",pl.temSerasa?"":"good","","")+card("Sem dívidas",pl.livre?mesCurto(pl.livre):"sem data","","","v")+'</div>'+
+        '<div class="ap-pn">'+at.slice(0,7).map(function(o){var x=o.x;
           return linha(esc(x.credor)+pq((+x.parcela?brl0(x.parcela)+" por mês":"à vista")+(x.serasa?" · no Serasa":"")),(o.f?esc(mesCurto(o.f)):"sem data")+" · "+(+x.total?brl0(x.total):"saldo?"))}).join("")+
         (at.length>7?linha("e mais "+(at.length-7)+" dívidas",""):"")+'</div>';
     }
@@ -532,7 +532,7 @@ function apSlides(){
   /* casa */
   if(+cs.c.metaCasa>0){
     var ok=cs.renda>=cs.rendaNec;
-    r='<div class="ap-2"><div class="ap-anel">'+casaSvg(cs.pct)+'<p>da entrada já está guardada</p></div><div>'+
+    r='<div class="ap-2"><div class="ap-anel">'+casaSvg(cs.pct)+'<p>da entrada já está guardada</p></div><div class="ap-pn">'+
       linha("Casa que queremos",brl0(cs.c.metaCasa))+linha("Entrada + escritura",brl0(cs.alvo))+linha("Já guardado",brl0(cs.disp),"good")+
       (cs.previsto?linha("A receber (estimativa)",brl0(cs.previsto)):"")+linha("Falta",brl0(cs.falta))+
       linha("Para comprar até "+esc(nomeMes(cs.c.prazo)),brl0(cs.porMes)+" por mês")+'</div></div>'+
@@ -550,8 +550,8 @@ function apSlides(){
   }
   if(rows.length>1){
     var temF=rows.some(function(o){return o.f!=null}),cols='style="grid-template-columns:1.3fr repeat('+(temF?4:3)+',1fr)"';
-    r='<div class="ap-tab hd" '+cols+'><span>Mês</span><span>Entra</span><span>Sai</span><span>Sobra</span>'+(temF?'<span>Na conta no fim</span>':'')+'</div>'+
-      rows.map(function(o){return '<div class="ap-tab" '+cols+'><span>'+esc(cap(nomeMes(o.m)))+'</span><span>'+brl0(o.e)+'</span><span>'+brl0(o.g)+'</span><span class="'+(o.s<0?"bad":"good")+'">'+brl0(o.s)+'</span>'+(temF?'<span><b>'+(o.f==null?"":brl0(o.f))+'</b></span>':'')+'</div>'}).join("")+
+    r='<div class="ap-tabela"><div class="ap-tab hd" '+cols+'><span>Mês</span><span>Entra</span><span>Sai</span><span>Sobra</span>'+(temF?'<span>Na conta no fim</span>':'')+'</div>'+
+      rows.map(function(o,ix){return '<div class="ap-tab'+(ix?'':' at')+'" '+cols+'><span>'+esc(cap(nomeMes(o.m)))+'</span><span>'+brl0(o.e)+'</span><span>'+brl0(o.g)+'</span><span class="'+(o.s<0?"bad":"good")+'">'+brl0(o.s)+'</span>'+(temF?'<span><b>'+(o.f==null?"":brl0(o.f))+'</b></span>':'')+'</div>'}).join("")+'</div>'+
       '<p class="mut">Previsão com o que está lançado em cada mês. Muda conforme entram novas contas.</p>';
     L.push({k:"Daqui para frente",t:"Próximos meses",c:r});
   }
@@ -564,11 +564,11 @@ function apSlides(){
   if(faltaFerias(addMes(k,1))||faltaFerias(k))pts.push("Há férias lançadas: falta informar os dias para acertar o salário seguinte.");
   if(d.semSaldo)pts.push(d.semSaldo+" dívida(s) sem o saldo informado.");
   if(+cs.c.metaCasa>0&&cs.falta>0)pts.push("Para a casa: guardar "+brl0(cs.porMes)+" por mês até "+esc(nomeMes(cs.c.prazo))+".");
-  L.push({k:"Para fechar",t:"O que decidir juntos",c:pts.length?'<ul class="ap-pts">'+pts.slice(0,7).map(function(t){return '<li>'+t+'</li>'}).join("")+'</ul>':'<p class="ap-grande good">Nada urgente neste mês.</p>'});
+  L.push({k:"Para fechar",t:"O que decidir juntos",c:pts.length?'<ul class="ap-pts">'+pts.slice(0,6).map(function(t){return '<li>'+t+'</li>'}).join("")+'</ul>':'<p class="ap-grande good">Nada urgente neste mês.</p>'});
 
   var hoje=dataBR(hojeISO());
-  return '<section class="sl capa"><div class="sl-in"><img src="icon-512.png" alt="" width="160" height="160"><h2>Nossas finanças</h2><p class="mes">'+esc(mesN)+'</p><p class="nomes">'+esc(nomes)+'</p><footer><span>JG Finanças</span><span>Gerado em '+esc(hoje)+'</span></footer></div></section>'+
-    L.map(function(o,n){return '<section class="sl"><div class="sl-in"><header><span class="k">'+esc(o.k)+'</span><h2>'+esc(o.t)+'</h2></header><div class="corpo">'+o.c+'</div><footer><span>'+esc(nomes)+' · '+esc(mesN)+'</span><span>'+(n+2)+' / '+(L.length+1)+'</span></footer></div></section>'}).join("");
+  return '<section class="sl capa"><div class="sl-in"><img src="icon-512.png" alt="" width="160" height="160"><h2>Nossas finanças</h2><p class="mes">'+esc(mesN)+'</p><p class="nomes">'+esc(nomes)+'</p>'+(vazioMes?'':'<div class="rsm"><div><span>Entra</span><b>'+brl0(m.tEnt)+'</b></div><div><span>Sai</span><b>'+brl0(tGas)+'</b></div><div><span>Sobra</span><b>'+brl0(m.sobra)+'</b></div></div>')+'<footer><span>JG Finanças</span><span>Gerado em '+esc(hoje)+'</span></footer></div></section>'+
+    L.map(function(o,n){return '<section class="sl"><div class="sl-in"><header><div><span class="k">'+esc(o.k)+'</span><h2>'+esc(o.t)+'</h2></div><span class="num">'+(n+2<10?"0":"")+(n+2)+'</span></header><div class="corpo">'+o.c+'</div><footer><span>'+esc(nomes)+' · '+esc(mesN)+'</span><span>'+(n+2)+' / '+(L.length+1)+'</span></footer></div></section>'}).join("");
 }
 function cartaoRelatorio(col){
   var c=cfg();
