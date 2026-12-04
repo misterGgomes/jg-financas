@@ -285,6 +285,7 @@ function vInicio(){
   } else if(m.contas.length) h+='<p class="good">Todas as contas do mês estão pagas.</p>';
   else h+='<p class="empty">Nenhum lançamento neste mês.</p>';
   h+='</section>';
+  if(!vazio())h+=cartaoRelatorio("b");
   return h;
 }
 function chaveFixa(x){return x.teto?("teto:"+(x.categoria||"Outros")):(x.tipo==="entrada"?"e:":"g:")+String(x.nome||"").toLowerCase()}
@@ -435,6 +436,7 @@ function vAjustes(){
     '<p class="muted small">'+(ult?'Última cópia: '+esc(dataBR(ult))+'.':'Nenhuma cópia salva ainda.')+'</p>'+
     '<div class="botoes"><button class="btn pri" data-act="salvar-copia">Salvar cópia</button><button class="btn" data-act="abrir-copia">Abrir arquivo de dados</button></div></section>'+
     '<section class="panel" data-col="b"><h2>Nomes e meta</h2><div class="botoes"><button class="btn" data-act="cfg">Ajustar nomes, rendas e meta</button></div></section>'+
+    cartaoRelatorio("b")+
     '<section class="panel" data-col="b"><h2>Segurança</h2><p class="muted small">O app tranca sozinho depois de 5 minutos parado ou 3 minutos em segundo plano. Fotos e arquivos enviados são lidos aqui no aparelho e não são guardados.</p>'+
     '<div class="botoes"><button class="btn" data-act="trancar">Trancar agora</button><button class="btn" data-act="trocar-senha">Trocar senha</button><button class="btn danger" data-act="apagar-tudo">Apagar tudo deste aparelho</button></div></section>';
 }
@@ -460,6 +462,136 @@ function render(){
   v.innerHTML=h;
   emColunas(v);
   v.classList.toggle("in",!!S.anim);S.anim=false;
+}
+
+/* ---------- apresentação em PDF ---------- */
+/* Monta páginas A4 deitadas com o mês aberto no app. A tela mostra como ficam e o botão chama a
+   impressão do aparelho, onde se escolhe "Salvar como PDF". Nada sai do aparelho. */
+function apSlides(){
+  var c=cfg(),k=S.mes,m=doMes(k),d=dividas(),pl=planoDiv(),cs=casa(),s=saldoDe(k),L=[],vazioMes=!m.ent.length&&!m.gas.length;
+  var nomes=[c.nome1,c.nome2].filter(Boolean).join(" e ")||"Nossa casa";
+  var cap=function(t){return t.charAt(0).toUpperCase()+t.slice(1)};
+  var mesN=cap(nomeMes(k)),tGas=m.tGas+m.estouro,tTetos=m.tGas-m.tContas;
+  var sum=function(a){return a.reduce(function(t,x){return t+(+x.valor||0)},0)};
+  var porValor=function(a,b){return (+b.valor||0)-(+a.valor||0)};
+  var card=function(l,v,cl,sub){return '<div class="ap-card"><span>'+esc(l)+'</span><b class="'+(cl||"")+'">'+v+'</b>'+(sub?'<small>'+esc(sub)+'</small>':'')+'</div>'};
+  var linha=function(a,b,cl){return '<div class="ap-li"><span>'+a+'</span><b class="'+(cl||"")+'">'+b+'</b></div>'};
+  var pq=function(t){return '<small>'+esc(t)+'</small>'};
+  var barra=function(p,r){return '<div class="ap-barra"><i class="'+(r?"r":"")+'" style="width:'+Math.max(0,Math.min(100,Math.round(p*100)))+'%"></i></div>'};
+  var nota=function(t){return '<div class="ap-nota">'+t+'</div>'};
+  var r,i;
+
+  /* resumo do mês */
+  if(vazioMes)r='<p class="ap-grande">Nada lançado em '+esc(nomeMes(k))+' ainda.</p>';
+  else{
+    r='<div class="ap-cards">'+card("Entra",brl0(m.tEnt))+card("Sai",brl0(tGas),"",m.estouro>0.005?"inclui "+brl0(m.estouro)+" acima dos tetos":"")+card("Sobra",brl0(m.sobra),m.sobra<0?"bad":"good")+'</div>';
+    if(m.tEnt>0)r+='<div class="ap-bloco"><p>Dos '+brl0(m.tEnt)+' que entram, '+brl0(tGas)+' ('+Math.round(100*tGas/m.tEnt)+'%) já têm destino.</p>'+barra(tGas/m.tEnt,tGas>m.tEnt)+'</div>';
+    if(m.tContas>0)r+='<div class="ap-bloco"><p>'+brl0(m.pago)+' pagos de '+brl0(m.tContas)+' em contas.</p>'+barra(m.pago/m.tContas)+'</div>';
+    if(s&&!s.vazio)r+=nota('Previsto na conta no fim de '+esc(soMes(k))+': <b class="'+(s.fim<0?"bad":"")+'">'+brl0(s.fim)+'</b>');
+  }
+  L.push({k:"Resumo do mês",t:mesN,c:r});
+
+  /* entradas e contas */
+  if(m.ent.length||m.contas.length){
+    var cts=m.contas.slice().sort(porValor),resto=cts.slice(6);
+    r='<div class="ap-2"><div><h3>De onde vem</h3>'+
+      (m.ent.slice().sort(porValor).slice(0,6).map(function(x){return linha(esc(x.nome)+(x.cheio?pq(x.ferias+" dias de férias descontados"):""),brl0(x.valor),"good")}).join("")||'<p class="mut">Nenhuma entrada lançada.</p>')+
+      linha("<strong>Total</strong>",brl0(m.tEnt),"good")+'</div>'+
+      '<div><h3>Para onde vai</h3>'+
+      cts.slice(0,6).map(function(x){return linha((x.pago?"✓ ":"")+esc(x.nome)+(+x.venc?pq("vence dia "+(+x.venc)):""),brl0(x.valor))}).join("")+
+      (resto.length?linha("e mais "+resto.length+" contas",brl0(sum(resto))):"")+
+      (tTetos>0.005?linha("Tetos de gasto",brl0(tTetos)):"")+
+      linha("<strong>Total</strong>",brl0(m.tContas+Math.max(0,tTetos)))+'</div></div>';
+    L.push({k:"Detalhe",t:"De onde vem e para onde vai",c:r});
+  }
+
+  /* tetos por categoria */
+  var ks=m.cats.filter(function(x){return (m.plan[x]||0)>0||(m.real[x]||0)>0}).sort(function(a,b){return (m.real[b]||0)-(m.real[a]||0)||(m.plan[b]||0)-(m.plan[a]||0)}).slice(0,8);
+  if(ks.length){
+    r='<div class="ap-grade">'+ks.map(function(x){
+      var p=m.plan[x]||0,rl=m.real[x]||0,over=rl>p+0.005;
+      return '<div class="ap-teto">'+linha(esc(x),brl0(rl)+(p?' <em>de '+brl0(p)+'</em>':' <em>sem teto</em>'),over?"bad":"")+barra(p?rl/p:(rl?1:0),over)+'</div>';
+    }).join("")+'</div><p class="mut">'+(m.temExt?"Gasto real vindo do extrato do banco. Em vermelho, o que passou do teto.":"Gasto real: contas pagas e lançamentos rápidos. Em vermelho, o que passou do teto.")+'</p>';
+    L.push({k:"Gastos",t:"Tetos por categoria",c:r});
+  }
+
+  /* dívidas */
+  if(S.div.length){
+    if(!d.ativas.length)r='<p class="ap-grande good">Todas as dívidas estão quitadas.</p>';
+    else{
+      var at=pl.lista.slice().sort(function(a,b){return (a.f||"9999").localeCompare(b.f||"9999")||(+a.x.total||9e9)-(+b.x.total||9e9)});
+      r='<div class="ap-cards ap-c4">'+card("Devemos",brl0(d.saldo),"bad")+card("Parcelas por mês",brl0(d.parcelas))+
+        card("Nome limpo",pl.temSerasa?(pl.limpo?mesCurto(pl.limpo):"sem data"):"já está",pl.temSerasa?"":"good")+card("Sem dívidas",pl.livre?mesCurto(pl.livre):"sem data")+'</div>'+
+        '<div>'+at.slice(0,7).map(function(o){var x=o.x;
+          return linha(esc(x.credor)+pq((+x.parcela?brl0(x.parcela)+" por mês":"à vista")+(x.serasa?" · no Serasa":"")),(o.f?esc(mesCurto(o.f)):"sem data")+" · "+(+x.total?brl0(x.total):"saldo?"))}).join("")+
+        (at.length>7?linha("e mais "+(at.length-7)+" dívidas",""):"")+'</div>';
+    }
+    L.push({k:"Dívidas",t:"Não dever a ninguém",c:r});
+  }
+
+  /* casa */
+  if(+cs.c.metaCasa>0){
+    var ok=cs.renda>=cs.rendaNec;
+    r='<div class="ap-2"><div class="ap-anel">'+casaSvg(cs.pct)+'<p>da entrada já está guardada</p></div><div>'+
+      linha("Casa que queremos",brl0(cs.c.metaCasa))+linha("Entrada + escritura",brl0(cs.alvo))+linha("Já guardado",brl0(cs.disp),"good")+
+      (cs.previsto?linha("A receber (estimativa)",brl0(cs.previsto)):"")+linha("Falta",brl0(cs.falta))+
+      linha("Para comprar até "+esc(nomeMes(cs.c.prazo)),brl0(cs.porMes)+" por mês")+'</div></div>'+
+      nota(ok?"Com a renda de hoje o banco aprova a parcela.":"Com a renda de hoje o banco financia cerca de "+brl0(cs.cabe)+". Para a casa inteira falta renda ou entrada maior, ou as duas coisas.");
+    L.push({k:"A casa",t:"Entrada da casa",c:r});
+  }
+
+  /* próximos meses */
+  var rows=[];
+  for(i=0;i<4;i++){
+    var mk=addMes(k,i),mm=doMes(mk),sd;
+    if(!mm.ent.length&&!mm.gas.length)continue;
+    sd=saldoDe(mk);
+    rows.push({m:mk,e:mm.tEnt,g:mm.tGas+mm.estouro,s:mm.sobra,f:(sd&&!sd.vazio)?sd.fim:null});
+  }
+  if(rows.length>1){
+    var temF=rows.some(function(o){return o.f!=null}),cols='style="grid-template-columns:1.3fr repeat('+(temF?4:3)+',1fr)"';
+    r='<div class="ap-tab hd" '+cols+'><span>Mês</span><span>Entra</span><span>Sai</span><span>Sobra</span>'+(temF?'<span>Na conta no fim</span>':'')+'</div>'+
+      rows.map(function(o){return '<div class="ap-tab" '+cols+'><span>'+esc(cap(nomeMes(o.m)))+'</span><span>'+brl0(o.e)+'</span><span>'+brl0(o.g)+'</span><span class="'+(o.s<0?"bad":"good")+'">'+brl0(o.s)+'</span>'+(temF?'<span><b>'+(o.f==null?"":brl0(o.f))+'</b></span>':'')+'</div>'}).join("")+
+      '<p class="mut">Previsão com o que está lançado em cada mês. Muda conforme entram novas contas.</p>';
+    L.push({k:"Daqui para frente",t:"Próximos meses",c:r});
+  }
+
+  /* o que conversar */
+  var pts=[];
+  m.est.forEach(function(x){if(m.plan[x])pts.push(esc(x)+" passou do teto em "+brl0(m.real[x]-m.plan[x])+".")});
+  m.aPagar.forEach(function(x){var v=vencInfo(x);if(v)pts.push(esc(x.nome)+" ("+brl0(x.valor)+"): "+esc(v.t.toLowerCase())+".")});
+  if(m.sobra<0)pts.push("O mês fecha no vermelho em "+brl0(-m.sobra)+".");
+  if(faltaFerias(addMes(k,1))||faltaFerias(k))pts.push("Há férias lançadas: falta informar os dias para acertar o salário seguinte.");
+  if(d.semSaldo)pts.push(d.semSaldo+" dívida(s) sem o saldo informado.");
+  if(+cs.c.metaCasa>0&&cs.falta>0)pts.push("Para a casa: guardar "+brl0(cs.porMes)+" por mês até "+esc(nomeMes(cs.c.prazo))+".");
+  L.push({k:"Para fechar",t:"O que decidir juntos",c:pts.length?'<ul class="ap-pts">'+pts.slice(0,7).map(function(t){return '<li>'+t+'</li>'}).join("")+'</ul>':'<p class="ap-grande good">Nada urgente neste mês.</p>'});
+
+  var hoje=dataBR(hojeISO());
+  return '<section class="sl capa"><div class="sl-in"><img src="icon-512.png" alt="" width="160" height="160"><h2>Nossas finanças</h2><p class="mes">'+esc(mesN)+'</p><p class="nomes">'+esc(nomes)+'</p><footer><span>JG Finanças</span><span>Gerado em '+esc(hoje)+'</span></footer></div></section>'+
+    L.map(function(o,n){return '<section class="sl"><div class="sl-in"><header><span class="k">'+esc(o.k)+'</span><h2>'+esc(o.t)+'</h2></header><div class="corpo">'+o.c+'</div><footer><span>'+esc(nomes)+' · '+esc(mesN)+'</span><span>'+(n+2)+' / '+(L.length+1)+'</span></footer></div></section>'}).join("");
+}
+function cartaoRelatorio(col){
+  var c=cfg();
+  return '<section class="panel" data-col="'+col+'"><h2>Apresentação em PDF</h2><p class="muted small">Monta o resumo do mês em páginas para mostrar'+(c.nome2?' para '+esc(c.nome2):'')+' e salvar em PDF. O arquivo é feito neste aparelho.</p>'+
+    '<div class="botoes"><button class="btn pri" data-act="apresentar">Gerar apresentação</button></div></section>';
+}
+function abrirApres(){
+  fecharApres();
+  var el=document.createElement("div");el.id="apres";
+  el.innerHTML='<div class="ap-topo"><button class="btn" data-act="ap-fechar">Fechar</button><span>'+esc(nomeMes(S.mes))+'</span><button class="btn pri" data-act="ap-pdf">Salvar em PDF</button></div>'+
+    '<div class="ap-lista">'+apSlides()+'</div>'+
+    '<p class="ap-dica">Em "Salvar em PDF", escolha Salvar como PDF no lugar da impressora. A página já sai deitada, uma por tela.</p>';
+  document.body.appendChild(el);document.body.classList.add("ap-aberta");el.scrollTop=0;
+}
+function fecharApres(){var el=$("apres");if(el)el.remove();document.body.classList.remove("ap-aberta")}
+function imprimirApres(){
+  var t=document.title,feito=false;
+  var fim=function(){if(feito)return;feito=true;document.title=t;window.App.ocupado=false;window.removeEventListener("afterprint",fim)};
+  document.title="JG Finanças - "+nomeMes(S.mes);
+  window.App.ocupado=true;
+  window.addEventListener("afterprint",fim);
+  setTimeout(fim,180000);
+  setTimeout(function(){window.print()},60);
 }
 
 /* ---------- formulário ---------- */
@@ -509,7 +641,10 @@ document.addEventListener("click",function(e){
   var b=e.target.closest("[data-act]");if(!b)return;
   var a=b.dataset.act,id=b.dataset.id;
   if(a==="mes-"||a==="mes+"){S.mes=addMes(S.mes,a==="mes+"?1:-1);render();return}
+  if(a==="ap-fechar"){fecharApres();return}
+  if(a==="ap-pdf"){imprimirApres();return}
   if(!db)return;
+  if(a==="apresentar"){abrirApres();return}
   if(a==="enviar"){window.Envio.escolher();return}
   if(a==="salvar-copia"){window.Ajustes.salvarCopia();return}
   if(a==="abrir-copia"){window.Ajustes.abrirCopia();return}
