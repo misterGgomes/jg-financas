@@ -189,23 +189,29 @@
       else if (x.c === "Dívida" && /^BANCO BRADESCO/.test(U)) out[i].c = "Compras";
       else if (x.c === "Outros" && /BOTICARIO/.test(U)) out[i].c = "Compras";
     });
+    /* ligação que você fez à mão na tela vale antes de qualquer palpite */
+    itens.forEach(function (x, i) {
+      if (x.e || !x.liga) return;
+      for (var j = 0; j < contas.length; j++) if (!usada[j] && contas[j].id === x.liga) {
+        usada[j] = true; out[i] = { c: contas[j].categoria || "Outros", conta: contas[j].nome || "", id: contas[j].id }; return;
+      }
+    });
     var casa = function (serve) {
       itens.forEach(function (x, i) {
         if (!livre(i)) return;
         for (var j = 0; j < contas.length; j++) {
           if (usada[j] || !(+contas[j].valor > 0) || !serve(x, contas[j], out[i].c)) continue;
-          usada[j] = true; out[i] = { c: contas[j].categoria || "Outros", conta: contas[j].nome || "", id: contas[j].id, acima: Math.max(0, Math.round((x.v - contas[j].valor) * 100) / 100) }; return;
+          usada[j] = true; out[i] = { c: contas[j].categoria || "Outros", conta: contas[j].nome || "", id: contas[j].id }; return;
         }
       });
     };
     var cita = function (x, c) { return citado(c.nome, norm(x.t)); };
-    var perto = function (x, c) { return Math.abs(x.v - c.valor) <= c.valor * 0.1; };
-    /* fatura do cartão: o boleto vem em nome do banco e o valor muda um pouco */
-    casa(function (x, c) { return /^BANCO BRADESCO/.test(chaveNome(x.t)) && /CARTAO|FATURA/.test(norm(c.nome)) && perto(x, c); });
+    /* fatura do cartão: o boleto vem em nome do banco e o valor pago pode ser bem diferente da estimativa */
+    casa(function (x, c) { return /^BANCO BRADESCO/.test(chaveNome(x.t)) && /CARTAO|FATURA/.test(norm(c.nome)) && x.v >= c.valor * 0.5 && x.v <= c.valor * 2; });
     casa(function (x, c) { return centavos(x.v, +c.valor) && cita(x, c); });
     /* aceita 1 centavo de diferença: parcela paga por Pix costuma ser arredondada */
     casa(function (x, c, cat) { return Math.abs(x.v - c.valor) < 0.015 && (cat === c.categoria || cat === "Outros"); });
-    casa(function (x, c) { return perto(x, c) && cita(x, c); });
+    casa(function (x, c) { return Math.abs(x.v - c.valor) <= c.valor * 0.25 && cita(x, c); });
     casa(function (x, c) {
       var n = norm(c.nome), t = norm(x.t);
       return x.v >= c.valor * 0.5 && x.v <= c.valor * 2 && APELIDOS.some(function (a) { return a[0].test(n) && a[1].test(t); });
@@ -217,7 +223,7 @@
         var p = contas[a], q = contas[b];
         if (usada[a] || usada[b] || !(+p.valor > 0) || !(+q.valor > 0) || Math.abs(x.v - p.valor - q.valor) >= 0.015) continue;
         usada[a] = usada[b] = true;
-        out[i] = { c: p.categoria || "Outros", conta: p.nome + " e " + q.nome, acima: 0, partes: [{ c: p.categoria || "Outros", v: +p.valor }, { c: q.categoria || "Outros", v: +q.valor }] };
+        out[i] = { c: p.categoria || "Outros", conta: p.nome + " e " + q.nome, partes: [{ c: p.categoria || "Outros", v: +p.valor, id: p.id }, { c: q.categoria || "Outros", v: +q.valor, id: q.id }] };
         return;
       }
     });
