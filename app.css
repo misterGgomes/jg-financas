@@ -189,6 +189,46 @@ dialog{max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);overscroll-b
 .enviar:active{transform:scale(.97)}
 .lido{white-space:pre-wrap;font-size:12px;color:var(--muted);background:var(--bg);border-radius:12px;padding:10px 12px;max-height:180px;overflow:auto;margin:6px 0 0}
 
+/* ---------- tela do mês ---------- */
+.mesnav{padding:0 2px}
+.mesnav .btn.sm{background:var(--surface)}
+.resumo-mes{gap:16px}
+.resumo-mes > div:first-child{display:flex;flex-direction:column;gap:4px}
+.resumo-mes .sobra{color:var(--ring);line-height:1.1}
+.resumo-mes .sobra.neg{color:#ff6961}
+.resumo-mes strong{color:var(--sheet-ink)}
+.conta{background:var(--sheet-tile);border-radius:14px;padding:2px 14px}
+.conta-li{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:9px 0;font-size:15px;border-top:1px solid rgba(255,255,255,.12)}
+.conta-li:first-child{border-top:0}
+.conta-li > span:first-child{min-width:0}
+.conta-li .num{white-space:nowrap}
+.conta-li small{display:block;font-size:12px;color:var(--sheet-muted);margin-top:2px}
+.conta-li.mais .num{color:var(--ring)}
+.conta-li.alerta > span:first-child,.conta-li.alerta .num{color:#ffb340}
+.pagos{display:flex;flex-direction:column;gap:6px}
+.pagos .bar{background:var(--sheet-tile)} .pagos .bar > i{background:var(--ring)}
+.acoes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.acoes .btn{padding:11px 6px;white-space:nowrap}
+.acoes .btn:not(.pri){background:var(--surface)}
+.acoes .larga{grid-column:1/-1}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:2px;padding:3px;border-radius:12px;background:var(--line);position:sticky;top:max(8px,env(safe-area-inset-top,0px));z-index:10;box-shadow:0 0 0 6px var(--bg)}
+.seg button{border:0;background:none;border-radius:9px;padding:8px 4px;font-size:14px;font-weight:600;color:var(--muted)}
+.seg button.on{background:var(--surface);color:var(--ink);box-shadow:0 1px 4px rgba(0,0,0,.16)}
+.grupo{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:-10px}
+.grupo .num{font-size:14px}
+.item.lanc{padding:0;gap:12px}
+.lanc .linha{flex:1;min-width:0;display:flex;align-items:center;justify-content:space-between;gap:12px;border:0;background:none;padding:12px 0;text-align:left}
+.lanc .linha .nm{line-height:1.3}
+.lanc .fim{display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex:none}
+.lanc.paga .nm,.lanc.paga .vl{color:var(--muted)}
+.lanc .pill{font-size:11px;padding:2px 8px}
+.teto .cn{font-weight:600}
+.item.mov{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:12px;row-gap:6px;align-items:start}
+.item.mov .nm{grid-row:span 2}
+.item.mov .vl{justify-self:end}
+.item.mov select{justify-self:end;max-width:130px}
+@media (max-width:1023px){.oculta{display:none!important}}
+
 /* ---------- computador ---------- */
 /* Menu na lateral, botões de lançar e enviar no pé dele e cartões em duas colunas. */
 nav.tabs a.so-pc,.marca,.logo-entrada{display:none}
@@ -201,6 +241,8 @@ body.trancado .logo-entrada{display:block;border-radius:16px;margin-bottom:14px;
   .wrap{max-width:1240px;padding:28px 32px 48px;gap:20px}
   #view{gap:20px!important}
   .app,.topo-dir{display:none}
+  .seg{display:none}
+  .acoes{max-width:520px}
   .monthnav{justify-content:flex-start;gap:14px}
   .monthnav h2{min-width:220px;text-align:center}
   nav.tabs{top:0;right:auto;width:248px;padding:24px 14px;border-top:0;border-right:1px solid var(--line);background:var(--surface);-webkit-backdrop-filter:none;backdrop-filter:none;overflow:auto}

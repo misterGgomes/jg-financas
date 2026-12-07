@@ -171,6 +171,13 @@
 
   /* Categoria de cada saída na hora da conta do mês. Corrige o que foi importado com as regras antigas e
      reconhece a conta já prevista, para ela não ser descontada duas vezes. O que você escolheu à mão não muda. */
+  /* nome que você dá à conta e nome que o banco escreve */
+  var APELIDOS = [
+    [/\bLUZ\b|ENERGIA/, /NEOENERGIA|ELEKTRO|ENEL|ELETROPAULO|CPFL|EDP|ENERGISA/],
+    [/\bAGUA\b/, /SABESP/],
+    [/INTERNET/, /ACESSANET|TELECO|CLARO/],
+    [/\bVIVO\b/, /\bVIVO\b|TELEFONICA/]
+  ];
   function conferir(itens, contas, regras) {
     var out = itens.map(function (x) { return { c: x.c, conta: "" }; }), usada = [];
     var livre = function (i) { var x = itens[i]; return !x.e && !x.m && x.c !== "Ignorar" && !out[i].conta; };
@@ -187,7 +194,7 @@
         if (!livre(i)) return;
         for (var j = 0; j < contas.length; j++) {
           if (usada[j] || !(+contas[j].valor > 0) || !serve(x, contas[j], out[i].c)) continue;
-          usada[j] = true; out[i] = { c: contas[j].categoria || "Outros", conta: contas[j].nome || "", id: contas[j].id }; return;
+          usada[j] = true; out[i] = { c: contas[j].categoria || "Outros", conta: contas[j].nome || "", id: contas[j].id, acima: Math.max(0, Math.round((x.v - contas[j].valor) * 100) / 100) }; return;
         }
       });
     };
@@ -199,6 +206,21 @@
     /* aceita 1 centavo de diferença: parcela paga por Pix costuma ser arredondada */
     casa(function (x, c, cat) { return Math.abs(x.v - c.valor) < 0.015 && (cat === c.categoria || cat === "Outros"); });
     casa(function (x, c) { return perto(x, c) && cita(x, c); });
+    casa(function (x, c) {
+      var n = norm(c.nome), t = norm(x.t);
+      return x.v >= c.valor * 0.5 && x.v <= c.valor * 2 && APELIDOS.some(function (a) { return a[0].test(n) && a[1].test(t); });
+    });
+    /* duas contas pagas num Pix só, como aluguel e seguro para a mesma pessoa */
+    itens.forEach(function (x, i) {
+      if (!livre(i) || x.v < 200 || !/^(Outros|Dívida|Moradia|Contas)$/.test(out[i].c)) return;
+      for (var a = 0; a < contas.length; a++) for (var b = a + 1; b < contas.length; b++) {
+        var p = contas[a], q = contas[b];
+        if (usada[a] || usada[b] || !(+p.valor > 0) || !(+q.valor > 0) || Math.abs(x.v - p.valor - q.valor) >= 0.015) continue;
+        usada[a] = usada[b] = true;
+        out[i] = { c: p.categoria || "Outros", conta: p.nome + " e " + q.nome, acima: 0, partes: [{ c: p.categoria || "Outros", v: +p.valor }, { c: q.categoria || "Outros", v: +q.valor }] };
+        return;
+      }
+    });
     return out;
   }
 
