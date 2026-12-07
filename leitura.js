@@ -91,6 +91,8 @@
 
   var REGRAS = [
     ["Ignorar", /RENTAB|EMPRESTIMO PESSOAL|DEVOLUCAO|ESTORNO|APLICACAO|RESGATE|C\/SAL/],
+    ["Contas", /NEOENERGIA|ELEKTRO|ENERGISA|CPFL|SABESP|ELETROPAULO/],
+    ["Compras", /PAGTO ELETRON COBRANCA.*BANCO BRADESCO|BOTICARIO/],
     ["Dívida", /PARCELA CREDITO|LIQUID\. CONTRATO|PAGTO ELETRON COBRANCA|ENCARGO|JUROS|IOF|PAGUEVELOZ|SERASA/],
     ["Delivery", /IFOOD|PIZZ|SUSHI|RESTAUR|LANCH|BURG|RAPPI/],
     ["Transporte", /UBER|99 ?APP|99POP|POSTO|COMBUST|ESTACION|SPTRANS/],
@@ -167,9 +169,41 @@
     return { itens: saida, novos: add };
   }
 
+  /* Categoria de cada saída na hora da conta do mês. Corrige o que foi importado com as regras antigas e
+     reconhece a conta já prevista, para ela não ser descontada duas vezes. O que você escolheu à mão não muda. */
+  function conferir(itens, contas, regras) {
+    var out = itens.map(function (x) { return { c: x.c, conta: "" }; }), usada = [];
+    var livre = function (i) { var x = itens[i]; return !x.e && !x.m && x.c !== "Ignorar" && !out[i].conta; };
+    itens.forEach(function (x, i) {
+      if (!livre(i)) return;
+      var U = chaveNome(x.t), escolhida = (regras || []).some(function (r) { var t = chaveNome(r.tem); return t.length >= 4 && U.indexOf(t) >= 0; });
+      if (escolhida) return;
+      if (x.c === "Outros" && /NEOENERGIA|ELEKTRO|ENERGISA|CPFL/.test(U)) out[i].c = "Contas";
+      else if (x.c === "Dívida" && /^BANCO BRADESCO/.test(U)) out[i].c = "Compras";
+      else if (x.c === "Outros" && /BOTICARIO/.test(U)) out[i].c = "Compras";
+    });
+    var casa = function (serve) {
+      itens.forEach(function (x, i) {
+        if (!livre(i)) return;
+        for (var j = 0; j < contas.length; j++) {
+          if (usada[j] || !(+contas[j].valor > 0) || !serve(x, contas[j], out[i].c)) continue;
+          usada[j] = true; out[i] = { c: contas[j].categoria || "Outros", conta: contas[j].nome || "", id: contas[j].id }; return;
+        }
+      });
+    };
+    var cita = function (x, c) { return citado(c.nome, norm(x.t)); };
+    var perto = function (x, c) { return Math.abs(x.v - c.valor) <= c.valor * 0.1; };
+    /* fatura do cartão: o boleto vem em nome do banco e o valor muda um pouco */
+    casa(function (x, c) { return /^BANCO BRADESCO/.test(chaveNome(x.t)) && /CARTAO|FATURA/.test(norm(c.nome)) && perto(x, c); });
+    casa(function (x, c) { return centavos(x.v, +c.valor) && cita(x, c); });
+    casa(function (x, c, cat) { return centavos(x.v, +c.valor) && (cat === c.categoria || cat === "Outros"); });
+    casa(function (x, c) { return perto(x, c) && cita(x, c); });
+    return out;
+  }
+
   /* contas em aberto que o extrato mostra como pagas (uma saída = uma conta, ou duas somadas) */
   function sugerirBaixas(lancs, itens) {
-    var contas = lancs.filter(function (x) { return x.tipo === "gasto" && !x.teto && !x.real && +x.valor > 0; });
+    var contas = lancs.filter(function (x) { return x.tipo === "gasto" && !x.teto && !x.real && !x.cartao && +x.valor > 0; });
     var saidas = itens.filter(function (x) { return !x.e && x.c !== "Ignorar"; }).sort(function (a, b) { return a.d < b.d ? -1 : 1; });
     var usado = [], out = [], feita = {};
     var serve = function (c, s) { var m = s.d.slice(0, 7); return c.mes === m || c.mes === mesAnt(m); };
@@ -293,7 +327,7 @@
     limpa: limpa, norm: norm, parseOFX: parseOFX, saldoOFX: saldoOFX, parseCSV: parseCSV, extratoBradesco: extratoBradesco, classifica: classifica,
     nomeBonito: nomeBonito, juntar: juntar, sugerirBaixas: sugerirBaixas, detectar: detectar, comprovante: comprovante,
     cupom: cupom, conta: conta, candidatos: candidatos, dataISO: dataISO, valoresDe: valoresDe,
-    chaveNome: chaveNome, preparar: preparar, linhasDoPdf: linhasDoPdf
+    conferir: conferir, chaveNome: chaveNome, preparar: preparar, linhasDoPdf: linhasDoPdf
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else raiz.Leitura = api;
 })(this);

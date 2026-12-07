@@ -1,6 +1,6 @@
 /* Faz o app abrir sem internet. Guarda só os arquivos do próprio app, nunca dados seus. */
 "use strict";
-var APP = "jg-app-v2", LEITORES = "jg-leitores-v1";
+var APP = "jg-app-v3", LEITORES = "jg-leitores-v1";
 var ARQUIVOS = ["./", "app.css", "cofre.js", "db.js", "leitura.js", "app.js", "envio.js", "trava.js",
   "manifest.webmanifest", "icon-192.png", "icon-512.png", "icon-maskable.png", "apple-touch-icon.png"];
 
