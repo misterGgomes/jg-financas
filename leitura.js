@@ -196,7 +196,8 @@
     /* fatura do cartão: o boleto vem em nome do banco e o valor muda um pouco */
     casa(function (x, c) { return /^BANCO BRADESCO/.test(chaveNome(x.t)) && /CARTAO|FATURA/.test(norm(c.nome)) && perto(x, c); });
     casa(function (x, c) { return centavos(x.v, +c.valor) && cita(x, c); });
-    casa(function (x, c, cat) { return centavos(x.v, +c.valor) && (cat === c.categoria || cat === "Outros"); });
+    /* aceita 1 centavo de diferença: parcela paga por Pix costuma ser arredondada */
+    casa(function (x, c, cat) { return Math.abs(x.v - c.valor) < 0.015 && (cat === c.categoria || cat === "Outros"); });
     casa(function (x, c) { return perto(x, c) && cita(x, c); });
     return out;
   }
