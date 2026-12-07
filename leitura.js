@@ -171,6 +171,42 @@
 
   /* Categoria de cada saída na hora da conta do mês. Corrige o que foi importado com as regras antigas e
      reconhece a conta já prevista, para ela não ser descontada duas vezes. O que você escolheu à mão não muda. */
+  /* ---------- dias úteis e datas de pagamento ---------- */
+  var dois = function (n) { return (n < 10 ? "0" : "") + n; };
+  function pascoa(a) {
+    var g = a % 19, c = Math.floor(a / 100), h = (c - Math.floor(c / 4) - Math.floor((8 * c + 13) / 25) + 19 * g + 15) % 30;
+    var i = h - Math.floor(h / 28) * (1 - Math.floor(29 / (h + 1)) * Math.floor((21 - g) / 11));
+    var l = i - (a + Math.floor(a / 4) + i + 2 - c + Math.floor(c / 4)) % 7, m = 3 + Math.floor((l + 40) / 44);
+    return new Date(Date.UTC(a, m - 1, l + 28 - 31 * Math.floor(m / 4)));
+  }
+  /* feriados nacionais, 9 de julho de São Paulo e os dias que a pessoa acrescentar (dd/mm ou dd/mm/aaaa) */
+  function ehFeriado(d, extras) {
+    var dm = dois(d.getUTCDate()) + "/" + dois(d.getUTCMonth() + 1), a = d.getUTCFullYear();
+    if (/^(01\/01|21\/04|01\/05|09\/07|07\/09|12\/10|02\/11|15\/11|20\/11|25\/12)$/.test(dm)) return true;
+    var santa = pascoa(a); santa.setUTCDate(santa.getUTCDate() - 2);
+    if (santa.getTime() === d.getTime()) return true;
+    return String(extras || "").split(/[,; ]+/).some(function (t) {
+      var m = /^(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?$/.exec(t);
+      return !!m && dois(+m[1]) + "/" + dois(+m[2]) === dm && (!m[3] || +m[3] === a);
+    });
+  }
+  function diasDoMes(mes) {
+    var a = +mes.slice(0, 4), m = +mes.slice(5), out = [], n = new Date(Date.UTC(a, m, 0)).getUTCDate();
+    for (var i = 1; i <= n; i++) out.push(new Date(Date.UTC(a, m - 1, i)));
+    return out;
+  }
+  /* dias de trabalho do mês: sem sábado, domingo e feriado */
+  function diasUteis(mes, extras) {
+    return diasDoMes(mes).filter(function (d) { var s = d.getUTCDay(); return s !== 0 && s !== 6 && !ehFeriado(d, extras); }).length;
+  }
+  /* pagamento no 5º dia útil: o sábado conta no prazo, mas o banco paga na sexta */
+  function quintoDiaUtil(mes, extras) {
+    var uteis = diasDoMes(mes).filter(function (d) { return d.getUTCDay() !== 0 && !ehFeriado(d, extras); });
+    var d = new Date(uteis[4].getTime());
+    while (d.getUTCDay() === 6 || d.getUTCDay() === 0 || ehFeriado(d, extras)) d.setUTCDate(d.getUTCDate() - 1);
+    return d.toISOString().slice(0, 10);
+  }
+
   /* nome que você dá à conta e nome que o banco escreve */
   var APELIDOS = [
     [/\bLUZ\b|ENERGIA/, /NEOENERGIA|ELEKTRO|ENEL|ELETROPAULO|CPFL|EDP|ENERGISA/],
@@ -356,7 +392,7 @@
     limpa: limpa, norm: norm, parseOFX: parseOFX, saldoOFX: saldoOFX, parseCSV: parseCSV, extratoBradesco: extratoBradesco, classifica: classifica,
     nomeBonito: nomeBonito, juntar: juntar, sugerirBaixas: sugerirBaixas, detectar: detectar, comprovante: comprovante,
     cupom: cupom, conta: conta, candidatos: candidatos, dataISO: dataISO, valoresDe: valoresDe,
-    conferir: conferir, chaveNome: chaveNome, preparar: preparar, linhasDoPdf: linhasDoPdf
+    diasUteis: diasUteis, quintoDiaUtil: quintoDiaUtil, conferir: conferir, chaveNome: chaveNome, preparar: preparar, linhasDoPdf: linhasDoPdf
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else raiz.Leitura = api;
 })(this);

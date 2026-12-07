@@ -3,7 +3,7 @@
 var CATS=["Moradia","Contas","Mercado","Saúde","Dívida","Transporte","Delivery","Pets","Lazer","Compras","Outros"];
 var DEF={metaCasa:0,prazo:"",entradaPct:20,custosPct:5,jurosAno:11,renda1:0,renda2:0,fgts:0,simRenda:0,nome1:"",nome2:""};
 var now=new Date();
-var S={cfg:null,lanc:[],div:[],rec:[],apo:[],met:[],ext:{},exSaldo:{},fech:{},hist:{},saldos:{},regras:[],env:[],extOpen:false,aba:"contas",ready:{},mes:now.getFullYear()+"-"+String(now.getMonth()+1).padStart(2,"0"),tab:"inicio",aberto:false};
+var S={cfg:null,sal:null,lanc:[],div:[],rec:[],apo:[],met:[],ext:{},exSaldo:{},fech:{},hist:{},saldos:{},regras:[],env:[],extOpen:false,aba:"contas",ready:{},mes:now.getFullYear()+"-"+String(now.getMonth()+1).padStart(2,"0"),tab:"inicio",aberto:false};
 var db=null;
 var $=function(id){return document.getElementById(id)};
 
@@ -45,8 +45,26 @@ function comFerias(x){
   var d=Math.min(30,Math.max(0,+x.ferias||0));if(!d)return x;
   return Object.assign({},x,{valor:Math.round((+x.valor||0)*(30-d)/30*100)/100,cheio:+x.valor||0,ferias:d});
 }
+/* salário calculado: vale a partir do mês escolhido em Ajustes */
+function salarioVale(k){var s=S.sal;return !!s&&!!s.desde&&k>=s.desde&&(+s.fixo>0||+s.diaria>0)}
+function entradasSalario(k){
+  var s=S.sal,ant=addMes(k,-1),muda=s.mudou||{},out=[];
+  var n=window.Leitura.diasUteis(k,s.extras),d5=window.Leitura.quintoDiaUtil(k,s.extras);
+  var dia30=ant+"-"+String(Math.min(30,+ultimoDia(ant).slice(8))).padStart(2,"0");
+  var poe=function(tipo,nome,valor,quando){
+    if(!(valor>0))return;
+    var m=muda[k+":"+tipo],x={id:"sal:"+k+":"+tipo,mes:k,tipo:"entrada",nome:nome,valor:m>=0&&m!=null?+m:valor,quando:quando,calc:true,fixo:false};
+    if(m!=null&&Math.abs(m-valor)>=0.005)x.quando+=" · calculado "+brl(valor);
+    out.push(x);
+  };
+  poe("diaria","Diária de "+soMes(k),Math.round((+s.diaria||0)*n*100)/100,n+" dias úteis × "+brl(s.diaria)+" · cai em "+diaMes(dia30));
+  poe("fixo",s.nome||"Salário",+s.fixo||0,"5º dia útil, "+diaMes(d5));
+  poe("fora","Salário por fora",+s.fora||0,"em dinheiro, "+diaMes(d5)+" ou no dia seguinte");
+  return out;
+}
 /* salário do mês k que vem depois de férias lançadas e continua igual ao do mês das férias, sem os dias */
 function faltaFerias(k){
+  if(salarioVale(k))return null;
   var ant=addMes(k,-1),tem=function(m,re){return S.lanc.filter(function(x){return x.mes===m&&x.tipo==="entrada"&&re.test(String(x.nome||""))})};
   if(!tem(ant,/f[ée]rias/i).length)return null;
   var agora=tem(k,/^\s*sal[áa]rio(?!-)/i),antes=tem(ant,/^\s*sal[áa]rio(?!-)/i);
@@ -60,6 +78,11 @@ function doMes(k){
   var l=S.lanc.filter(function(x){return x.mes===k});
   var sum=function(a){return a.reduce(function(t,x){return t+(+x.valor||0)},0)};
   var ent=l.filter(function(x){return x.tipo==="entrada"}).map(comFerias),gas=l.filter(function(x){return x.tipo!=="entrada"});
+  /* só em mês que já tem lançamentos, para a previsão não seguir sozinha sem as contas */
+  if(l.length&&salarioVale(k)){
+    var troca=String(S.sal.nome||"").trim().toLowerCase();
+    ent=entradasSalario(k).concat(ent.filter(function(x){return String(x.nome||"").trim().toLowerCase()!==troca}));
+  }
   /* compra no cartão não sai da conta neste mês: vai para a fatura do mês seguinte */
   var noBanco=gas.filter(function(x){return x.teto||!x.cartao});
   var plano=noBanco.filter(function(x){return !x.real}),avulsos=noBanco.filter(function(x){return x.real});
@@ -315,6 +338,7 @@ function linhaLanc(x){
   var g=x.tipo!=="entrada",conta=g&&!x.teto&&!x.real,v=vencInfo(x),sub=g?[x.categoria||"Outros"]:[];
   if(conta&&+x.venc&&!v)sub.push("dia "+(+x.venc));
   if(!g&&+x.venc)sub.push("cai dia "+(+x.venc));
+  if(x.quando)sub.push(x.quando);
   if(x.cheio)sub.push(x.ferias+" dias de férias descontados de "+brl(x.cheio));
   if(x.real&&x.dia)sub.push("dia "+x.dia);
   if(x.cartao&&!x.teto)sub.push("no cartão, fatura de "+soMes(addMes(x.mes,1)));
@@ -470,6 +494,7 @@ function vAjustes(){
   return '<section class="panel" data-col="a"><h2>Cópia de segurança</h2><p class="muted small">Os dados ficam só neste aparelho. Se limpar o navegador ou trocar de celular, só a cópia traz tudo de volta. O arquivo sai criptografado e abre com a senha usada no dia em que foi salvo.</p>'+
     '<p class="muted small">'+(ult?'Última cópia: '+esc(dataBR(ult))+'.':'Nenhuma cópia salva ainda.')+'</p>'+
     '<div class="botoes"><button class="btn pri" data-act="salvar-copia">Salvar cópia</button><button class="btn" data-act="abrir-copia">Abrir arquivo de dados</button></div></section>'+
+    '<section class="panel" data-col="b"><h2>Meu salário</h2><p class="muted small">'+(S.sal&&S.sal.desde?'Calculado sozinho a partir de '+esc(nomeMes(S.sal.desde))+'.':'Informe uma vez e o app calcula as entradas de cada mês, contando os dias úteis.')+'</p><div class="botoes"><button class="btn" data-act="salario">'+(S.sal?'Ajustar':'Configurar')+'</button></div></section>'+
     '<section class="panel" data-col="b"><h2>Nomes e meta</h2><div class="botoes"><button class="btn" data-act="cfg">Ajustar nomes, rendas e meta</button></div></section>'+
     cartaoRelatorio("b")+
     '<section class="panel" data-col="b"><h2>Segurança</h2><p class="muted small">O app tranca sozinho depois de 5 minutos parado ou 3 minutos em segundo plano. Fotos e arquivos enviados são lidos aqui no aparelho e não são guardados.</p>'+
@@ -721,6 +746,24 @@ document.addEventListener("click",function(e){
   if(a==="add-teto"){crud("lancamentos","teto",F.gasto,{mes:S.mes,tipo:"gasto",nome:"",valor:0,categoria:"Mercado",venc:0,fixo:true,pago:false,teto:true,quem:""});return}
   if(a==="add-gasto")crud("lancamentos","conta",F.gasto,{mes:S.mes,tipo:"gasto",nome:"",valor:0,categoria:"Outros",venc:0,fixo:false,pago:false,teto:false,quem:quemPadrao()});
   else if(a==="add-entrada")crud("lancamentos","entrada",F.entrada,{mes:S.mes,tipo:"entrada",nome:"",valor:0,venc:0,fixo:false});
+  else if(a==="salario"){
+    var atual=S.sal||{},nomes=S.lanc.filter(function(x){return x.tipo==="entrada"&&/^\s*sal[áa]rio(?!-)/i.test(String(x.nome||""))}).map(function(x){return x.nome}).filter(function(n,i,a){return a.indexOf(n)===i});
+    abrir("Meu salário",[
+      {k:"diaria",l:"Diária por dia útil (cai dia 30 e paga o mês seguinte)",t:"money"},
+      {k:"fixo",l:"Fixo na conta, no 5º dia útil",t:"money"},
+      {k:"fora",l:"Em dinheiro por fora, junto com o fixo",t:"money"},
+      {k:"nome",l:"Nome da entrada de salário que este cálculo substitui"},
+      {k:"extras",l:"Outros dias sem trabalho, como carnaval ou feriado da cidade (dd/mm, separados por vírgula)"},
+      {k:"desde",l:"Calcular a partir de",t:"month"}],
+      {diaria:atual.diaria||0,fixo:atual.fixo||0,fora:atual.fora||0,nome:atual.nome||nomes[0]||"Salário",extras:atual.extras||"",desde:atual.desde||addMes(hojeKey(),1)},
+      function(o){o.mudou=atual.mudou||{};return db.doc("config/salario").set(o)},
+      S.sal?function(){return db.doc("config/salario").delete()}:null);
+  }
+  else if(a==="ed-lanc"&&/^sal:/.test(id)){
+    var p=id.split(":"),chave=p[1]+":"+p[2],item=entradasSalario(p[1]).filter(function(x){return x.id===id})[0];
+    var grava=function(v){var novo=Object.assign({},S.sal,{mudou:Object.assign({},S.sal.mudou)});if(v==null)delete novo.mudou[chave];else novo.mudou[chave]=v;return db.doc("config/salario").set(novo)};
+    if(item)abrir(item.nome+" em "+soMes(p[1]),[{k:"valor",l:"Valor que vem neste mês",t:"money"}],{valor:item.valor},function(o){return grava(o.valor)},(S.sal.mudou||{})[chave]!=null?function(){return grava(null)}:null);
+  }
   else if(a==="ed-lanc"){var l=achar(S.lanc,id);if(l)crud("lancamentos",l.tipo==="entrada"?"entrada":"gasto",l.tipo==="entrada"?F.entrada:F.gasto,null,id)}
   else if(a==="add-div")crud("dividas","dívida",F.div,{credor:"",total:0,parcela:0,fim:"",serasa:false,obs:"",quitada:false});
   else if(a==="ed-div")crud("dividas","dívida",F.div,null,id);
@@ -764,6 +807,7 @@ function iniciar(){
   var ouvir=function(col,key){db.collection(col).onSnapshot(function(s){
     S[key]=s.docs.map(function(x){var o=Object.assign({},x.data());o.id=x.id;return o});
     S.ready[key]=true;render()},falha)};
+  db.doc("config/salario").onSnapshot(function(s){S.sal=s.exists?s.data():null;render()},falha);
   db.doc("config/geral").onSnapshot(function(s){S.cfg=s.exists?s.data():null;render()},falha);
   db.collection("extrato").onSnapshot(function(s){var o={},q={};s.docs.forEach(function(x){var d=x.data();o[x.id]=d.itens||[];if(d.saldo&&d.saldo.d&&isFinite(d.saldo.v))q[x.id]={d:String(d.saldo.d),v:+d.saldo.v}});S.ext=o;S.exSaldo=q;render()},falha);
   db.collection("historico").onSnapshot(function(s){var o={};s.docs.forEach(function(x){o[x.id]=x.data()});S.hist=o;render()},falha);
