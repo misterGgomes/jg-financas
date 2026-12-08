@@ -46,11 +46,13 @@ function comFerias(x){
   return Object.assign({},x,{valor:Math.round((+x.valor||0)*(30-d)/30*100)/100,cheio:+x.valor||0,ferias:d});
 }
 /* salário calculado: vale a partir do mês escolhido em Ajustes */
+/* a diária do salário de k cai na conta no último dia útil do mês anterior */
+function diaDiaria(k){var p=addMes(k,-1).split("-"),d=new Date(+p[0],+p[1],0);while(d.getDay()===0||d.getDay()===6)d.setDate(d.getDate()-1);return p[0]+"-"+p[1]+"-"+String(d.getDate()).padStart(2,"0")}
 function salarioVale(k){var s=S.sal;return !!s&&!!s.desde&&k>=s.desde&&(+s.fixo>0||+s.diaria>0)}
 function entradasSalario(k){
   var s=S.sal,ant=addMes(k,-1),muda=s.mudou||{},out=[];
   var n=window.Leitura.diasUteis(k,s.extras),d5=window.Leitura.quintoDiaUtil(k,s.extras);
-  var dia30=ant+"-"+String(Math.min(30,+ultimoDia(ant).slice(8))).padStart(2,"0");
+  var dia30=diaDiaria(k);
   var poe=function(tipo,nome,valor,quando){
     if(!(valor>0))return;
     var m=muda[k+":"+tipo],x={id:"sal:"+k+":"+tipo,mes:k,tipo:"entrada",nome:nome,valor:m>=0&&m!=null?+m:valor,quando:quando,calc:true,fixo:false};
@@ -116,13 +118,15 @@ function doMes(k){
   else{avulsos.forEach(function(x){soma(real,x.categoria,x.valor)});contas.forEach(function(x){if(x.pago)soma(real,x.categoria,x.valor)})}
   var cats=Object.keys(plan);Object.keys(real).forEach(function(c){if(cats.indexOf(c)<0)cats.push(c)});
   /* conta que veio mais cara que o previsto pesa na hora, mesmo com a categoria ainda dentro do total */
-  var estouro=0,fora=[],est=[];
-  cats.forEach(function(c){var d=(real[c]||0)-(plan[c]||0);if(d>0.005){estouro+=d;est.push(c);fora.push({c:c,nome:c,v:d})}});
+  /* conta ainda a pagar não dá cobertura a outro gasto da mesma categoria: ela ainda vai sair */
+  var estouro=0,fora=[],est=[],aberto={};
+  contas.forEach(function(x){if(!x.pago)soma(aberto,x.categoria,x.valor)});
+  cats.forEach(function(c){var d=(real[c]||0)-((plan[c]||0)-(aberto[c]||0));if(d>0.005){estouro+=d;est.push(c);fora.push({c:c,nome:c,v:d})}});
   fora.sort(function(a,b){return b.v-a.v});
   var ajustes=contas.filter(function(x){return x.noExtrato&&Math.abs(x.valor-x.previsto)>=0.005}).map(function(x){return {nome:x.nome,v:x.valor-x.previsto}});
   var tEnt=sum(ent),tGas=sum(plano)+fatura,pagas=contas.filter(function(x){return x.pago});
   return {ent:ent,gas:plano,contas:contas,tetos:tetos,avulsos:gas.filter(function(x){return x.real}),noCartao:gas.filter(function(x){return x.cartao&&!x.teto&&!x.real}),
-    doCartao:doCartao,fatura:fatura,conf:conf,fora:fora,ajustes:ajustes,plan:plan,real:real,cats:cats,temExt:temExt,estouro:estouro,est:est,
+    doCartao:doCartao,fatura:fatura,conf:conf,fora:fora,ajustes:ajustes,plan:plan,real:real,aberto:aberto,cats:cats,temExt:temExt,estouro:estouro,est:est,
     tEnt:tEnt,tGas:tGas,sobra:tEnt-tGas-estouro,pago:sum(pagas),tContas:sum(contas),aPagar:contas.filter(function(x){return !x.pago})}
 }
 function soMes(k){return nomeMes(k).split(" de ")[0]}
@@ -138,11 +142,16 @@ function saldoDe(k){
   var base=Object.keys(a).filter(function(x){return x<=k}).sort().pop();
   if(!base)return null;
   var ini=a[base].v,mes=base,mao=base===k&&!!a[base].mao,doExtrato=base===k&&!a[base].mao?a[base].d:"";
+  /* a diária do salário cai na conta no fim do mês anterior: nessa data ela já está no saldo de onde a conta parte */
+  var diaria=function(q){if(!salarioVale(q))return 0;var x=entradasSalario(q).filter(function(e){return e.id==="sal:"+q+":diaria"})[0];return x?+x.valor||0:0};
+  var naBase=a[base].mao||!a[base].d||a[base].d>=diaDiaria(base);
   for(;;){
     var m=doMes(mes);
     if(!m.ent.length&&!m.gas.length&&!m.fatura)return {informado:mao,extrato:doExtrato,ini:ini,vazio:mes};
-    var dest=(S.fech[mes]||[]).reduce(function(t,x){return t+(+x.v||0)},0), fim=ini+m.sobra-dest;
-    if(mes===k)return {informado:mao,extrato:doExtrato,ini:ini,ent:m.tEnt,gas:m.tGas+m.estouro,dest:dest,fim:fim};
+    var temD=m.ent.some(function(e){return e.id==="sal:"+mes+":diaria"});
+    var ja=temD&&(mes!==base||naBase)?diaria(mes):0, vem=diaria(addMes(mes,1));
+    var dest=(S.fech[mes]||[]).reduce(function(t,x){return t+(+x.v||0)},0), fim=ini+m.sobra-ja+vem-dest;
+    if(mes===k)return {informado:mao,extrato:doExtrato,ini:ini,ent:m.tEnt-ja+vem,gas:m.tGas+m.estouro,dest:dest,fim:fim,diariaJa:ja,diariaVem:vem};
     ini=fim;mes=addMes(mes,1);
   }
 }
@@ -281,7 +290,8 @@ function cartaoSaldo(col){
     '<div class="grid2">'+valor(rot,s.ini)+hoje+valor('Entradas de '+nome,s.ent)+valor('Gastos de '+nome,s.gas)+(s.dest?valor('Destinado',s.dest):'')+'</div>'+avisos;
   var q=saldoDe(prox);
   if(q&&!q.vazio)h+=nota('Seguindo assim, no fim de '+nomeMes(prox),q.fim);
-  return h+'<p class="muted small">Soma o que sobrou com as entradas e tira os gastos lançados no mês, pagos ou não'+(s.dest?', e o que foi destinado no fechamento':'')+'.</p></section>';
+  return h+'<p class="muted small">Soma o que sobrou com as entradas e tira os gastos lançados no mês, pagos ou não'+(s.dest?', e o que foi destinado no fechamento':'')+'.'+
+    (s.diariaJa||s.diariaVem?' A diária do salário cai no último dia útil do mês anterior'+(s.diariaJa?': a de '+esc(nome)+' ('+brl(s.diariaJa)+') já está no saldo inicial':'')+(s.diariaVem?(s.diariaJa?' e':':')+' a de '+esc(soMes(prox))+' ('+brl(s.diariaVem)+') entra no fim deste mês':'')+'.':'')+'</p></section>';
 }
 function vInicio(){
   var k=casa(), d=dividas(), m=doMes(S.mes), pl=planoDiv(), h="";
@@ -296,7 +306,7 @@ function vInicio(){
 
   var av=[];
   m.aPagar.forEach(function(x){var v=vencInfo(x);if(v)av.push('<div class="item"><span class="nm">'+esc(x.nome)+'<small>'+brl(x.valor)+'</small></span><span class="pill '+v.c+'">'+v.t+'</span></div>')});
-  m.est.forEach(function(c){if(m.plan[c])av.push('<div class="item"><span class="nm">'+esc(c)+'<small>teto de '+brl0(m.plan[c])+', gasto de '+brl0(m.real[c])+'</small></span><span class="pill no">Estourou '+brl0(m.real[c]-m.plan[c])+'</span></div>')});
+  m.fora.forEach(function(o){var c=o.c;if(m.plan[c])av.push('<div class="item"><span class="nm">'+esc(c)+'<small>previsto '+brl0(m.plan[c])+', gasto de '+brl0(m.real[c])+(m.aberto[c]?', e ainda há '+brl0(m.aberto[c])+' em contas a pagar':'')+'</small></span><span class="pill no">Estourou '+brl0(o.v)+'</span></div>')});
   if(av.length)h+='<section class="panel" data-col="b"><h2>Atenção</h2><div class="list">'+av.join("")+'</div></section>';
 
   var r=achar(S.met,"reserva");
@@ -396,7 +406,7 @@ function vMes(){
      ks.map(function(c){var r=m.real[c]||0,p=m.plan[c]||0,f=m.fora.filter(function(o){return o.c===c})[0],over=!!f;
        return '<div class="teto"><div class="row"><span class="cn">'+esc(c)+'</span><span class="num '+(over?'bad':'')+'">'+(over?'passou '+brl(f.v):'resta '+brl(p-r))+'</span></div>'+
          '<div class="bar'+(over?' r':'')+'"><i style="width:'+(p?Math.min(100,Math.round(100*r/p)):(r?100:0))+'%"></i></div>'+
-         '<span class="muted small">gastou '+brl(r)+(p?' de '+brl(p):', sem nada previsto')+'</span></div>'}).join("")+'</div>'+
+         '<span class="muted small">gastou '+brl(r)+(p?' de '+brl(p):', sem nada previsto')+(m.aberto[c]?' · '+brl(m.aberto[c])+' em contas ainda a pagar':'')+'</span></div>'}).join("")+'</div>'+
      '<p class="muted small">'+(m.temExt?'Gasto real vindo do extrato, mais o que foi lançado depois da última data dele.':'Gasto real: contas pagas mais os lançamentos rápidos. Importe o extrato para ficar exato.')+'</p>'+
      (m.tetos.length?'<h3>Tetos definidos</h3><div class="list">'+m.tetos.map(linhaLanc).join("")+'</div>':'')+'</section>';
   return h+cartaoSaldo("b").replace('class="panel"','class="panel'+oc("banco")+'"')+vExtrato(m,oc("banco"));
@@ -570,7 +580,7 @@ function apSlides(){
   var ks=m.cats.filter(function(x){return (m.plan[x]||0)>0||(m.real[x]||0)>0}).sort(function(a,b){return (m.real[b]||0)-(m.real[a]||0)||(m.plan[b]||0)-(m.plan[a]||0)}).slice(0,8);
   if(ks.length){
     r='<div class="ap-grade">'+ks.map(function(x){
-      var p=m.plan[x]||0,rl=m.real[x]||0,over=rl>p+0.005;
+      var p=m.plan[x]||0,rl=m.real[x]||0,over=m.est.indexOf(x)>=0;
       return '<div class="ap-teto">'+linha(esc(x),brl0(rl)+(p?' <em>de '+brl0(p)+'</em>':' <em>sem teto</em>'),over?"bad":"")+barra(p?rl/p:(rl?1:0),over)+'</div>';
     }).join("")+'</div><p class="mut">'+(m.temExt?"Gasto real vindo do extrato do banco. Em vermelho, o que passou do teto.":"Gasto real: contas pagas e lançamentos rápidos. Em vermelho, o que passou do teto.")+'</p>';
     L.push({k:"Gastos",t:"Tetos por categoria",c:r});
@@ -619,7 +629,7 @@ function apSlides(){
 
   /* o que conversar */
   var pts=[];
-  m.est.forEach(function(x){if(m.plan[x])pts.push(esc(x)+" passou do teto em "+brl0(m.real[x]-m.plan[x])+".")});
+  m.fora.forEach(function(o){if(m.plan[o.c])pts.push(esc(o.c)+" passou do previsto em "+brl0(o.v)+".")});
   m.aPagar.forEach(function(x){var v=vencInfo(x);if(v)pts.push(esc(x.nome)+" ("+brl0(x.valor)+"): "+esc(v.t.toLowerCase())+".")});
   if(m.sobra<0)pts.push("O mês fecha no vermelho em "+brl0(-m.sobra)+".");
   if(faltaFerias(addMes(k,1))||faltaFerias(k))pts.push("Há férias lançadas: falta informar os dias para acertar o salário seguinte.");

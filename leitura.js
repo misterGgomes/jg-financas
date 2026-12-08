@@ -162,7 +162,19 @@
   function juntar(atual, novos) {
     var livre = atual.map(function (x) { return x; }), saida = atual.slice(), add = [];
     var tira = function (f) { for (var i = 0; i < livre.length; i++) if (f(livre[i])) { livre.splice(i, 1); return true; } return false; };
-    var resto = novos.filter(function (n) { return !tira(function (a) { return a.k === n.k; }); });
+    /* lançamento importado por uma versão antiga, que perdia o nome de quem recebeu: ganha o nome e a categoria de agora.
+       O que você escolheu ou ligou à mão não muda. */
+    var generico = /^(PAGTO ELETRON COBRANCA|COMPRA ELO DEBITO VISTA|COMPRA DEBITO APP ELO|CONTA DE TELEFONE|CONTA DE AGUA E ESGOTO)$/;
+    var resto = novos.filter(function (n) {
+      return !tira(function (a) {
+        if (a.k !== n.k) return false;
+        if (!a.m && !a.liga && generico.test(chaveNome(a.t)) && !generico.test(chaveNome(n.t))) {
+          var p = saida.indexOf(a);
+          if (p >= 0) saida[p] = Object.assign({}, a, { t: n.t, c: n.c });
+        }
+        return true;
+      });
+    });
     resto.forEach(function (n) {
       if (!tira(function (a) { return a.d === n.d && a.e === n.e && centavos(a.v, n.v); })) { saida.push(n); add.push(n); }
     });
@@ -243,7 +255,8 @@
     };
     var cita = function (x, c) { return citado(c.nome, norm(x.t)); };
     /* fatura do cartão: o boleto vem em nome do banco e o valor pago pode ser bem diferente da estimativa */
-    casa(function (x, c) { return /^BANCO BRADESCO/.test(chaveNome(x.t)) && /CARTAO|FATURA/.test(norm(c.nome)) && x.v >= c.valor * 0.5 && x.v <= c.valor * 2; });
+    /* extrato importado por versão antiga guardou só "Pagto Eletron Cobranca", sem o nome do banco */
+    casa(function (x, c) { return /^BANCO BRADESCO|^PAGTO ELETRON COBRANCA$/.test(chaveNome(x.t)) && /CARTAO|FATURA/.test(norm(c.nome)) && x.v >= c.valor * 0.5 && x.v <= c.valor * 2; });
     casa(function (x, c) { return centavos(x.v, +c.valor) && cita(x, c); });
     /* aceita 1 centavo de diferença: parcela paga por Pix costuma ser arredondada */
     casa(function (x, c, cat) { return Math.abs(x.v - c.valor) < 0.015 && (cat === c.categoria || cat === "Outros"); });
