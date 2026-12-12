@@ -95,9 +95,9 @@
     ["Compras", /PAGTO ELETRON COBRANCA.*BANCO BRADESCO|BOTICARIO/],
     ["Dívida", /PARCELA CREDITO|LIQUID\. CONTRATO|PAGTO ELETRON COBRANCA|ENCARGO|JUROS|IOF|PAGUEVELOZ|SERASA/],
     ["Delivery", /IFOOD|PIZZ|SUSHI|RESTAUR|LANCH|BURG|RAPPI/],
-    ["Transporte", /UBER|99 ?APP|99POP|POSTO|COMBUST|ESTACION|SPTRANS/],
+    ["Transporte", /UBER|99 ?APP|99 ?TECNOLOGIA|99POP|POSTO|COMBUST|ESTACION|SPTRANS/],
     ["Compras", /MAGALU|SHOPEE|MERCADO ?PAGO|MERCADO ?LIVRE|AMAZON|SHEIN|AMERICANAS/],
-    ["Mercado", /MERCAD|ASSAI|ATACAD|SUPERM|MEAT|ACOUG|CARNES|HORTI|PADARIA/],
+    ["Mercado", /MERCAD|ASSAI|SENDAS|ATACAD|SUPERM|MEAT|ACOUG|CARNES|HORTI|PADARIA/],
     ["Saúde", /FARMA|DROGA|MEDIC|RAIA|CLINIC|LABORAT|PSICO|FONOA/],
     ["Pets", /PET/],
     ["Contas", /SABESP|ENEL|ELETROPAULO|VIVO|TELEFONICA|CLARO|TELECO|CONTA DE|INTERNET|NETFLIX|SEGURO/]
@@ -236,6 +236,8 @@
       if (x.c === "Outros" && /NEOENERGIA|ELEKTRO|ENERGISA|CPFL/.test(U)) out[i].c = "Contas";
       else if (x.c === "Dívida" && /^BANCO BRADESCO/.test(U)) out[i].c = "Compras";
       else if (x.c === "Outros" && /BOTICARIO/.test(U)) out[i].c = "Compras";
+      else if (x.c === "Outros" && /^SENDAS DISTRIB/.test(U)) out[i].c = "Mercado"; /* razão social do Assaí */
+      else if (x.c === "Outros" && /^99 ?TECNOLOGIA/.test(norm(x.t))) out[i].c = "Transporte";
     });
     /* ligação que você fez à mão na tela vale antes de qualquer palpite */
     itens.forEach(function (x, i) {
@@ -275,6 +277,15 @@
         out[i] = { c: p.categoria || "Outros", conta: p.nome + " e " + q.nome, partes: [{ c: p.categoria || "Outros", v: +p.valor, id: p.id }, { c: q.categoria || "Outros", v: +q.valor, id: q.id }] };
         return;
       }
+    });
+    /* compra grande planejada, paga por Pix sem nome de loja: liga só se houver uma única saída e uma única conta parecidas */
+    var parecida = function (i, j) { var x = itens[i], c = contas[j]; return livre(i) && !usada[j] && out[i].c === "Outros" && x.v >= 1000 && +c.valor >= 1000 && Math.abs(x.v - c.valor) <= c.valor * 0.15; };
+    itens.forEach(function (x, i) {
+      var cs = contas.map(function (c, j) { return j; }).filter(function (j) { return parecida(i, j); });
+      if (cs.length !== 1) return;
+      var j = cs[0], rivais = itens.filter(function (y, k) { return parecida(k, j); });
+      if (rivais.length !== 1) return;
+      usada[j] = true; out[i] = { c: contas[j].categoria || "Outros", conta: contas[j].nome || "", id: contas[j].id };
     });
     return out;
   }
